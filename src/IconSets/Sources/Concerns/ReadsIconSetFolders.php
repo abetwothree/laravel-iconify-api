@@ -91,9 +91,9 @@ trait ReadsIconSetFolders
     /**
      * Builds a Split set from a folder, or returns null when the folder holds no `icons.json`.
      *
-     * The version comes from `$packageJson` when given, else from the modified time of `icons.json`.
+     * The version is `$version` when given, else from `$packageJson`, else the modified time of `icons.json`.
      */
-    protected function splitSet(string $folder, string $prefix, string $source, ?string $packageJson = null): ?IconSet
+    protected function splitSet(string $folder, string $prefix, string $source, ?string $packageJson = null, ?string $version = null): ?IconSet
     {
         $iconsFile = $folder.'/icons.json';
 
@@ -107,16 +107,16 @@ trait ReadsIconSetFolders
             $iconsFile,
             $folder.'/info.json',
             $source,
-            $packageJson === null ? $this->modifiedTimeVersion($iconsFile) : $this->packageVersion($packageJson, $iconsFile),
+            $version ?? ($packageJson === null ? $this->modifiedTimeVersion($iconsFile) : $this->packageVersion($packageJson, $iconsFile)),
         );
     }
 
     /**
      * Builds a Combined set from one `{prefix}.json` file, or returns null when it is missing.
      *
-     * The version comes from `$packageJson` when given, else from the modified time of the file.
+     * The version is `$version` when given, else from `$packageJson`, else the modified time of the file.
      */
-    protected function combinedSet(string $file, string $prefix, string $source, ?string $packageJson = null): ?IconSet
+    protected function combinedSet(string $file, string $prefix, string $source, ?string $packageJson = null, ?string $version = null): ?IconSet
     {
         if (! is_file($file)) {
             return null;
@@ -128,7 +128,7 @@ trait ReadsIconSetFolders
             $file,
             $file,
             $source,
-            $packageJson === null ? $this->modifiedTimeVersion($file) : $this->packageVersion($packageJson, $file),
+            $version ?? ($packageJson === null ? $this->modifiedTimeVersion($file) : $this->packageVersion($packageJson, $file)),
         );
     }
 

@@ -1,0 +1,124 @@
+<?php
+
+declare(strict_types=1);
+
+use AbeTwoThree\LaravelIconifyApi\IconSets\ComposerInstalledPackages;
+use AbeTwoThree\LaravelIconifyApi\IconSets\IconSetLayout;
+use AbeTwoThree\LaravelIconifyApi\IconSets\Sources\ComposerIconSetsSource;
+use AbeTwoThree\LaravelIconifyApi\Tests\Fixtures\Composer\FakeInstalledPackages;
+
+/**
+ * Writes a fake iconify-set package folder and returns its path.
+ */
+function writeIconSetPackage(string $root, string $name, ?string $info, bool $withIcons = true): string
+{
+    $path = $root.'/'.$name;
+    mkdir($path, 0777, true);
+
+    if ($withIcons) {
+        file_put_contents($path.'/icons.json', '{}');
+    }
+
+    if ($info !== null) {
+        file_put_contents($path.'/info.json', $info);
+    }
+
+    return $path;
+}
+
+/**
+ * Builds a source over fake iconify-set packages given as name => info.json contents (null for no icons.json).
+ *
+ * @param  array<string, array{info: string, icons?: bool}>  $definitions
+ */
+function iconSetsSourceFor(array $definitions): ComposerIconSetsSource
+{
+    $root = temporaryDirectory();
+    $packages = [];
+
+    foreach ($definitions as $name => $definition) {
+        $packages[$name] = [
+            'path' => writeIconSetPackage($root, $name, $definition['info'], $definition['icons'] ?? true),
+            'version' => '1.0.0@abc',
+            'type' => 'iconify-set',
+        ];
+    }
+
+    return new ComposerIconSetsSource(new FakeInstalledPackages($packages));
+}
+
+it('finds a real iconify-set package', function () {
+    $installed = new ComposerInstalledPackages;
+    $set = (new ComposerIconSetsSource($installed))->find('heroicons');
+
+    expect($set)->not->toBeNull()
+        ->and($set->layout)->toBe(IconSetLayout::Split)
+        ->and(normalisePath($set->iconsFile))->toContain('/iconify-set/heroicons/icons.json')
+        ->and(normalisePath($set->infoFile))->toContain('/iconify-set/heroicons/info.json')
+        ->and($set->source)->toBe('composer-icon-sets')
+        ->and($set->version)->toBe($installed->version('iconify-set/heroicons'));
+});
+
+it('does not find a set no package provides', fn () => expect((new ComposerIconSetsSource(new ComposerInstalledPackages))->find('mdi'))->toBeNull());
+
+it('finds a third-party package by the prefix in its info file', function () {
+    $source = iconSetsSourceFor(['acme/brand-icons' => ['info' => '{"prefix":"brand"}']]);
+
+    expect($source->find('brand')?->prefix)->toBe('brand')
+        ->and($source->find('brand')?->version)->toBe('1.0.0@abc')
+        ->and($source->find('brand-icons'))->toBeNull();
+});
+
+it('falls back to the package name when info has no prefix', function () {
+    $source = iconSetsSourceFor(['acme/glyphs' => ['info' => '{}']]);
+
+    expect($source->find('glyphs')?->prefix)->toBe('glyphs');
+});
+
+it('skips a package without an icons file', function () {
+    $source = iconSetsSourceFor(['acme/broken' => ['info' => '{"prefix":"broken"}', 'icons' => false]]);
+
+    expect($source->find('broken'))->toBeNull()
+        ->and($source->prefixes())->not->toContain('broken');
+});
+
+it('lists each installed set once', function () {
+    $source = iconSetsSourceFor([
+        'acme/brand-icons' => ['info' => '{"prefix":"brand"}'],
+        'acme/glyphs' => ['info' => '{}'],
+        'acme/broken' => ['info' => '{"prefix":"broken"}', 'icons' => false],
+        'other/glyphs' => ['info' => '{"prefix":"glyphs"}'],
+    ]);
+
+    expect($source->prefixes())->toBe(['brand', 'glyphs']);
+});
+
+it('does not build a path from an unsafe prefix', function () {
+    $root = temporaryDirectory();
+    writeIconSetPackage($root, 'secret', '{}');
+    $source = new ComposerIconSetsSource(new FakeInstalledPackages([
+        'iconify-set/../secret' => ['path' => $root.'/secret', 'version' => '1.0.0', 'type' => 'iconify-set'],
+    ]));
+
+    expect($source->find('../secret'))->toBeNull();
+});
+
+it('versions a set by its modified time when composer reports no version', function () {
+    $root = temporaryDirectory();
+    $path = writeIconSetPackage($root, 'unversioned', '{}');
+    touch($path.'/icons.json', 1700000000);
+    $packages = new class($path) extends FakeInstalledPackages
+    {
+        public function __construct(string $path)
+        {
+            parent::__construct(['iconify-set/unversioned' => ['path' => $path, 'version' => '', 'type' => 'iconify-set']]);
+        }
+
+        public function version(string $package): ?string
+        {
+            return null;
+        }
+    };
+
+    expect((new ComposerIconSetsSource($packages))->find('unversioned')?->version)->toBe('mtime:1700000000');
+});

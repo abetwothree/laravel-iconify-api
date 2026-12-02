@@ -23,6 +23,7 @@
         "pcrov/jsonreader": "^1.0"
     },
     "require-dev": {
+        "iconify-set/heroicons": "^2.2",
         "larastan/larastan": "^3.1",
         "laravel/pint": "^1.21",
         "nunomaduro/collision": "^8.1.1",
@@ -33,6 +34,9 @@
         "phpstan/extension-installer": "^1.4",
         "phpstan/phpstan-deprecation-rules": "^2.0",
         "phpstan/phpstan-phpunit": "^2.0"
+    },
+    "suggest": {
+        "iconify/json": "Every Iconify icon set in one package. To install only the sets you use, require iconify-set/{prefix} instead."
     },
     "autoload": {
         "psr-4": {

@@ -1,0 +1,26 @@
+<?php
+
+declare(strict_types=1);
+
+use AbeTwoThree\LaravelIconifyApi\IconSets\ComposerInstalledPackages;
+
+it('lists installed iconify-set packages once each', function () {
+    $names = (new ComposerInstalledPackages)->packagesOfType('iconify-set');
+
+    expect($names)->toContain('iconify-set/heroicons')
+        ->and($names)->toBe(array_values(array_unique($names)));
+});
+
+it('resolves an install path and a version', function () {
+    $packages = new ComposerInstalledPackages;
+
+    expect($packages->installPath('iconify-set/heroicons').'/icons.json')->toBeFile()
+        ->and($packages->version('iconify-set/heroicons'))->toMatch('/^\d+\.\d+\.\d+(@\S+)?$/');
+});
+
+it('returns null for a package that is not installed', function () {
+    expect((new ComposerInstalledPackages)->installPath('acme/not-installed'))->toBeNull()
+        ->and((new ComposerInstalledPackages)->version('acme/not-installed'))->toBeNull();
+});
+
+it('lists nothing for a type no package has', fn () => expect((new ComposerInstalledPackages)->packagesOfType('acme-no-such-type'))->toBe([]));
