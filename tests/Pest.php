@@ -3,9 +3,68 @@
 declare(strict_types=1);
 
 use AbeTwoThree\LaravelIconifyApi\Tests\TestCase;
+use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Cache;
 
-uses(TestCase::class)->in(__DIR__);
+uses(TestCase::class)->afterEach(fn () => removeTemporaryDirectories())->in(__DIR__);
+
+/**
+ * The repo's `node_modules` folder, where the Iconify npm packages are installed.
+ */
+function nodeModulesPath(): string
+{
+    return dirname(__DIR__).'/node_modules';
+}
+
+/**
+ * Normalises directory separators so path assertions pass on Windows too.
+ */
+function normalisePath(string $path): string
+{
+    return str_replace('\\', '/', $path);
+}
+
+/**
+ * Makes a unique empty folder that is removed after the test.
+ */
+function temporaryDirectory(): string
+{
+    $directory = sys_get_temp_dir().'/iconify-api-'.bin2hex(random_bytes(8));
+    mkdir($directory, 0777, true);
+    temporaryDirectories($directory);
+
+    return $directory;
+}
+
+/**
+ * Deletes every folder `temporaryDirectory()` made, tolerating folders a test already removed.
+ */
+function removeTemporaryDirectories(): void
+{
+    foreach (temporaryDirectories() as $directory) {
+        (new Filesystem)->deleteDirectory($directory);
+    }
+
+    temporaryDirectories(reset: true);
+}
+
+/**
+ * Holds the folders made by the current test, adding one when given.
+ *
+ * @return list<string>
+ */
+function temporaryDirectories(?string $add = null, bool $reset = false): array
+{
+    static $directories = [];
+
+    if ($reset) {
+        $directories = [];
+    } elseif ($add !== null) {
+        $directories[] = $add;
+    }
+
+    return $directories;
+}
 
 /**
  * Every cache key currently held by a store, in insertion order.

@@ -1,0 +1,147 @@
+<?php
+
+declare(strict_types=1);
+
+namespace AbeTwoThree\LaravelIconifyApi\IconSets\Sources\Concerns;
+
+use AbeTwoThree\LaravelIconifyApi\IconSets\IconSet;
+use AbeTwoThree\LaravelIconifyApi\IconSets\IconSetLayout;
+use Symfony\Component\Finder\Finder;
+
+/**
+ * Directory-level reading shared by every filesystem source. It holds no package layout: callers pass the paths.
+ */
+trait ReadsIconSetFolders
+{
+    /**
+     * Reads the version from a package.json, or falls back to the modified time of a file.
+     *
+     * Never throws: a missing, unreadable or malformed package.json just means no version.
+     */
+    protected function packageVersion(string $packageJson, string $fallbackFile): string
+    {
+        $contents = is_file($packageJson) ? @file_get_contents($packageJson) : false;
+        $decoded = is_string($contents) ? json_decode($contents, true) : null;
+        $version = is_array($decoded) ? ($decoded['version'] ?? null) : null;
+
+        return is_string($version) && $version !== '' ? $version : $this->modifiedTimeVersion($fallbackFile);
+    }
+
+    /**
+     * Versions a file by its modified time, so editing the file busts caches keyed on the version.
+     */
+    protected function modifiedTimeVersion(string $file): string
+    {
+        return 'mtime:'.(@filemtime($file) ?: 0);
+    }
+
+    /**
+     * Rejects prefixes that could escape the source folder or carry control bytes.
+     */
+    protected function isSafePrefix(string $prefix): bool
+    {
+        return $prefix !== ''
+            && ! str_contains($prefix, '..')
+            && preg_match('/[\/\\\\:\x00-\x1F\x7F]/', $prefix) !== 1;
+    }
+
+    /**
+     * Lists the basenames of the `*.json` files directly in a directory.
+     *
+     * @return list<string>
+     */
+    protected function jsonFilePrefixes(string $directory): array
+    {
+        if (! is_dir($directory)) {
+            return [];
+        }
+
+        $prefixes = [];
+
+        foreach (Finder::create()->files()->name('*.json')->depth(0)->in($directory) as $file) {
+            $prefixes[] = $file->getBasename('.json');
+        }
+
+        return $this->canonicalPrefixes($prefixes);
+    }
+
+    /**
+     * Lists the folders directly in a directory that hold an `icons.json`.
+     *
+     * @return list<string>
+     */
+    protected function splitSetPrefixes(string $directory): array
+    {
+        if (! is_dir($directory)) {
+            return [];
+        }
+
+        $prefixes = [];
+
+        foreach (Finder::create()->directories()->depth(0)->in($directory) as $folder) {
+            if (is_file($folder->getPathname().'/icons.json')) {
+                $prefixes[] = $folder->getFilename();
+            }
+        }
+
+        return $this->canonicalPrefixes($prefixes);
+    }
+
+    /**
+     * Builds a Split set from a folder, or returns null when the folder holds no `icons.json`.
+     *
+     * A null version means the modified time of `icons.json`.
+     */
+    protected function splitSet(string $folder, string $prefix, string $source, ?string $version = null): ?IconSet
+    {
+        $iconsFile = $folder.'/icons.json';
+
+        if (! is_file($iconsFile)) {
+            return null;
+        }
+
+        return new IconSet(
+            $prefix,
+            IconSetLayout::Split,
+            $iconsFile,
+            $folder.'/info.json',
+            $source,
+            $version ?? $this->modifiedTimeVersion($iconsFile),
+        );
+    }
+
+    /**
+     * Builds a Combined set from one `{prefix}.json` file, or returns null when it is missing.
+     *
+     * A null version means the modified time of the file.
+     */
+    protected function combinedSet(string $file, string $prefix, string $source, ?string $version = null): ?IconSet
+    {
+        if (! is_file($file)) {
+            return null;
+        }
+
+        return new IconSet(
+            $prefix,
+            IconSetLayout::Combined,
+            $file,
+            $file,
+            $source,
+            $version ?? $this->modifiedTimeVersion($file),
+        );
+    }
+
+    /**
+     * Sorts prefixes and drops duplicates.
+     *
+     * @param  list<string>  $prefixes
+     * @return list<string>
+     */
+    protected function canonicalPrefixes(array $prefixes): array
+    {
+        $prefixes = array_values(array_unique($prefixes));
+        sort($prefixes, SORT_STRING);
+
+        return $prefixes;
+    }
+}
