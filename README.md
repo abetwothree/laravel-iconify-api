@@ -134,9 +134,9 @@ In Blade:
 
 `@use('function …')` needs Laravel 12.11 or later. All three entry points return a raw SVG string, so Blade must print it with `{!! !!}`. `{{ }}` would escape the markup.
 
-The helpers and the facade are always available. `iconify-api.enabled` turns off the API routes, `@iconify` and `<x-icon>`.
-
 They are plain autoloaded code, so PHPStan and your IDE find them without stubs.
+
+The helpers and the facade are always available. `iconify-api.enabled` turns off the API routes, `@iconify` and `<x-icon>`.
 
 Apply SVG attributes:
 

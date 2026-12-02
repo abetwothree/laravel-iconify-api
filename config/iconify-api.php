@@ -105,10 +105,10 @@ return [
     |
     | The helpers and the facade are always available. `iconify-api.enabled`
     | (`ICONIFY_API_ENABLED`) turns off the API routes, `@iconify` and
-    | `<x-icon>`. `enabled` and `component` only control the Blade component. `defaults` apply to every
-    | one of them and support any SVG attribute (for example class, data-*,
-    | style) as well as any render option (width, height, rotate, flip,
-    | inline, color).
+    | `<x-icon>`. `inline.enabled` and `inline.component` only control the
+    | Blade component. `defaults` apply to every one of them and support any
+    | SVG attribute (for example class, data-*, style) as well as any render
+    | option (width, height, rotate, flip, inline, color).
     |
     */
 

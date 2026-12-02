@@ -57,6 +57,9 @@ class LaravelIconifyApiServiceProvider extends PackageServiceProvider
             });
     }
 
+    /**
+     * Bind the services here, not at boot, so they exist even while the package is disabled.
+     */
     public function packageRegistered(): void
     {
         $this->registerServicesBindings();
@@ -124,10 +127,9 @@ class LaravelIconifyApiServiceProvider extends PackageServiceProvider
 
     protected function registerServicesBindings(): void
     {
-        // Iconify keeps its ID counter in module scope for the lifetime of the page
-        // (packages/utils/src/svg/id.ts:23). One instance per request stops two icons
-        // on the same response from emitting the same element ids, and scoped() drops
-        // it between requests so a long-lived Octane worker starts each page at zero.
+        // Iconify keeps its id counter for the lifetime of the page (packages/utils/src/svg/id.ts:23).
+        // scoped() gives SvgIdReplacer one counter per request, so a long-lived Octane worker
+        // does not carry it into the next page.
         $this->app->scoped(SvgIdReplacer::class);
         $this->app->scoped(IconifySvgBuilder::class);
 
@@ -173,11 +175,13 @@ class LaravelIconifyApiServiceProvider extends PackageServiceProvider
     }
 
     /**
+     * Bind a finder contract to its cached or plain class, chosen when it is resolved.
+     *
      * @param  class-string  $contract
      * @param  class-string  $cached
      * @param  class-string  $plain
      */
-    private function bindFinder(string $contract, string $cached, string $plain): void
+    protected function bindFinder(string $contract, string $cached, string $plain): void
     {
         $this->app->bind($contract, fn (Application $app) => $app->make(
             LaravelIconifyApi::cacheStore() !== '' ? $cached : $plain

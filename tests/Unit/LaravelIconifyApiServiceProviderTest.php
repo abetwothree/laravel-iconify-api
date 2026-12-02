@@ -96,11 +96,19 @@ it('covers top-level component disabled branch', function () {
 
 it('binds the icon services even when the package is disabled', function () {
     config()->set('iconify-api.enabled', false);
-    app()->offsetUnset(IconFinderContract::class);
+    foreach ([
+        IconSetsFileFinderContract::class,
+        IconFinderContract::class,
+        IconSetInfoSummaryFinderContract::class,
+        IconSetInfoFinderContract::class,
+    ] as $contract) {
+        app()->offsetUnset($contract);
+    }
 
     app()->register(LaravelIconifyApiServiceProvider::class, force: true);
 
-    expect(app(IconFinderContract::class))->toBeInstanceOf(IconFinderCached::class);
+    expect(app(IconFinderContract::class))->toBeInstanceOf(IconFinderCached::class)
+        ->and(icon('heroicons:clock'))->toContain('<svg ');
 });
 
 it('picks cached or plain finders when they are resolved, not when the provider boots', function () {
