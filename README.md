@@ -132,6 +132,16 @@ use AbeTwoThree\LaravelIconifyApi\Facades\LaravelIconifyApi;
 $svg = LaravelIconifyApi::icon('heroicons:clock');
 ```
 
+All three accept a string-backed enum case in place of the name, such as the enums that `iconify-set/*` Composer packages ship:
+
+```php
+use IconifySet\Mdi;
+
+$svg = icon(Mdi::AccountCheck);
+```
+
+Any string-backed enum whose values are `prefix:name` strings works. An int-backed enum throws an `InvalidArgumentException`.
+
 In Blade:
 
 ```blade
@@ -173,7 +183,7 @@ if (! function_exists('iconify_svg')) {
 	/**
 	 * @param  array<string, mixed>  $options
 	 */
-	function iconify_svg(string $name, array $options = []): string
+	function iconify_svg(string|BackedEnum $name, array $options = []): string
 	{
 		return LaravelIconifyApi::icon($name, $options);
 	}
@@ -202,7 +212,10 @@ Use the Blade component for direct rendering in views:
 <x-icon name="heroicons:clock" />
 <x-icon name="heroicons:clock" class="w-6 h-6" />
 <x-icon name="heroicons:clock" data-slot="icon" />
+<x-icon :name="Mdi::AccountCheck" />
 ```
+
+`name` also takes a string-backed `prefix:name` enum case, so import the enum with `@use('IconifySet\Mdi')` or pass it from the component's view data.
 
 ### Supported options
 
@@ -519,6 +532,10 @@ Every cache key now carries the icon set's token, so v1 entries are never read a
 ### Cached icons now expire after 30 days
 
 Found icons, icon set info and icon set summaries used to be cached forever. They now expire after `found_cache_ttl` seconds, `2592000` (30 days) by default. Set `found_cache_ttl` to `null` for the old behaviour. `CacheRepository` methods now take an `AbeTwoThree\LaravelIconifyApi\IconSets\IconSet` where they took a prefix string, and the cached finders take an `IconSetResolver` as their last constructor argument.
+
+### Icon names accept string-backed enums
+
+`icon()`, the namespaced function, the facade, `IconSvgRenderer::render()` and `<x-icon>` take a string-backed enum case as well as a string. If your own wrapper (see [Using a different helper name](#using-a-different-helper-name)) types `$name` as `string`, widen it to `string|BackedEnum` to pass enums through.
 
 ## Upgrading to 1.6
 

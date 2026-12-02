@@ -6,6 +6,7 @@ namespace AbeTwoThree\LaravelIconifyApi;
 
 use AbeTwoThree\LaravelIconifyApi\Icons\IconSvgRenderer;
 use AbeTwoThree\LaravelIconifyApi\IconSets\Contracts\IconSetResolver as IconSetResolverContract;
+use BackedEnum;
 use Exception;
 use Illuminate\Support\Str;
 
@@ -52,7 +53,7 @@ class LaravelIconifyApi
      *
      * @param  array<string, mixed>  $options
      */
-    public function icon(string $name, array $options = []): string
+    public function icon(string|BackedEnum $name, array $options = []): string
     {
         return app(IconSvgRenderer::class)->render($name, $options);
     }

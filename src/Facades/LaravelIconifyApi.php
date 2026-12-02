@@ -4,10 +4,11 @@ declare(strict_types=1);
 
 namespace AbeTwoThree\LaravelIconifyApi\Facades;
 
+use BackedEnum;
 use Illuminate\Support\Facades\Facade;
 
 /**
- * @method static string icon(string $name, array<string, mixed> $options = [])
+ * @method static string icon(string|BackedEnum $name, array<string, mixed> $options = [])
  * @method static list<string> prefixes()
  * @method static string cacheStore()
  * @method static string|null domain()

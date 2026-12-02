@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace AbeTwoThree\LaravelIconifyApi\Components;
 
 use AbeTwoThree\LaravelIconifyApi\Icons\IconSvgRenderer;
+use BackedEnum;
 use Closure;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\HtmlString;
@@ -15,7 +16,7 @@ class Icon extends Component
 {
     public function __construct(
         protected IconSvgRenderer $renderer,
-        public string $name,
+        public string|BackedEnum $name,
     ) {}
 
     /**
