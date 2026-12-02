@@ -14,6 +14,9 @@ use Illuminate\View\ComponentAttributeBag;
 
 class Icon extends Component
 {
+    /**
+     * Takes the renderer and the icon name, as `prefix:name` or a string-backed enum.
+     */
     public function __construct(
         protected IconSvgRenderer $renderer,
         public string|BackedEnum $name,

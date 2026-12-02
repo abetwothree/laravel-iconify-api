@@ -72,7 +72,7 @@ it('serves a cached icon written without the optional defaults key', function ()
     expect($result['not_found'])->toBe([]);
 });
 
-it('expires a cached miss but keeps a cached hit forever', function () {
+it('expires a cached miss while a cached hit outlives the miss ttl', function () {
     config()->set('iconify-api.cache_store', 'array');
     config()->set('cache.default', 'array');
     config()->set('iconify-api.cache_key_prefix', 'iconify-icons');

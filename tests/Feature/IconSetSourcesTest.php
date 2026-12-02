@@ -199,7 +199,7 @@ it('serves a hand-authored set without a usable prefix or lastModified', functio
     ], JSON_THROW_ON_ERROR));
     useIconSources([['source' => 'path', 'path' => $path]]);
 
-    // Upstream copies lastModified only when it is truthy, and reports the requested prefix.
+    // Upstream copies lastModified only when truthy; the prefix fallback is this package's choice for hand-made sets.
     test()->get(route('iconify-api.set-json.show', ['set' => 'bare', 'icons' => 'star']))
         ->assertOk()
         ->assertJsonPath('prefix', 'bare')

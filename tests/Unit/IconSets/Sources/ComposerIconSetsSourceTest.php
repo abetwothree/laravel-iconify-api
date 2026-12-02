@@ -109,11 +109,17 @@ it('versions a set by its modified time when composer reports no version', funct
     touch($path.'/icons.json', 1700000000);
     $packages = new class($path) extends FakeInstalledPackages
     {
+        /**
+         * Reports one unversioned package at the given path.
+         */
         public function __construct(string $path)
         {
             parent::__construct(['iconify-set/unversioned' => ['path' => $path, 'version' => '', 'type' => 'iconify-set']]);
         }
 
+        /**
+         * Reports no version, so the set falls back to its modified time.
+         */
         public function version(string $package): ?string
         {
             return null;

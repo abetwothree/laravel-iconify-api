@@ -13,6 +13,9 @@ use AbeTwoThree\LaravelIconifyApi\IconSets\Contracts\IconSetResolver as IconSetR
  */
 class IconSetInfoSummaryFinderCached implements IconSetInfoSummaryFinderContract
 {
+    /**
+     * Takes the cache, the uncached finder and the resolver that keys entries on the set.
+     */
     public function __construct(
         protected CacheRepository $cacheRepository,
         protected IconSetInfoSummaryFinder $iconSetInfoSummaryFinder,

@@ -418,7 +418,7 @@ class BrandIconSource implements IconSetSource
 
 A prefix may hold any character except those that could point outside a source's folder or break a cache key. The package rejects a prefix that:
 
-- is empty
+- is empty, or a lone `.`
 - holds `/`, `\` or `:`
 - holds `..`
 - holds a control character
@@ -449,7 +449,7 @@ php artisan view:clear
 
 This package caches icon data through Laravel's cache as icons are requested, so only the icons your application uses get stored. Set `cache_store` in `config/iconify-api.php` to pick a store, or leave it unset to use your default.
 
-Cache keys follow the installed icon set. Each key carries a short token derived from the set's source and version, so `npm update`, a Composer update, or a move from npm to Composer reads fresh entries and a redrawn icon never serves its old body. You do not need `php artisan cache:clear` after updating an icon set. For a set read from a `path` source, which has no package version, the token follows the set file's modification time to the second, so two redraws within one second keep the same token.
+Cache keys follow the installed icon set. Each key carries a short token derived from the set's source and version, so `npm update`, a Composer update, or a move from npm to Composer reads fresh entries and a redrawn icon never serves its old body. You do not need `php artisan cache:clear` after updating an icon set. For a set read from a `path` source, which has no package version, the token follows the latest modification time of the set's `icons.json` and `info.json` (or of the single `{prefix}.json` file) to the second, so two redraws within one second keep the same token.
 
 Found icons, icon set info and icon set summaries expire after 30 days (`2592000` seconds), which lets entries of old versions age out. Change that with `found_cache_ttl`, set it to `null` to keep them forever, or set it to `0` to skip caching them.
 
@@ -502,7 +502,7 @@ A published config with no `sources` key gets the default list.
 
 ### Cache keys changed
 
-Every cache key now carries the icon set's token, so v1 entries are never read again and linger until the cache evicts them. Run `php artisan cache:clear` once after upgrading, because v1 entries have no TTL. After that, updating an icon set needs no cache clearing.
+Every cache key now carries the icon set's token, so v1 entries are never read again and linger until the cache evicts them. Run `php artisan cache:clear` once after upgrading, because v1 found-icon, info and summary entries had no TTL (v1 misses expired after 300 seconds). After that, updating an icon set needs no cache clearing.
 
 ### Cached icons now expire after 30 days
 
@@ -510,7 +510,7 @@ Found icons, icon set info and icon set summaries used to be cached forever. The
 
 ### Prefixes holding path or key separators are rejected
 
-A prefix that is empty, or holds `/`, `\`, `:`, `..` or a control character, is now treated as a set that does not exist: the API answers `404`, and `icon()` throws `IconSetNotFoundException`. Such a prefix could point outside an icon set folder. No published Iconify set uses one. See [Prefix rules](#prefix-rules).
+A prefix that is empty, is a lone `.`, or holds `/`, `\`, `:`, `..` or a control character, is now treated as a set that does not exist: the API answers `404`, and `icon()` throws `IconSetNotFoundException`. Such a prefix could point outside an icon set folder. No published Iconify set uses one. See [Prefix rules](#prefix-rules).
 
 ### An unknown icon set answers 404
 
@@ -532,7 +532,8 @@ These changed:
 - The `CacheRepository` methods `getIcons()`, `setIcon()`, `getIconSetInfo()`, `setIconSetInfo()`, `getIconSetInfoSummary()` and `setIconSetInfoSummary()` take an `AbeTwoThree\LaravelIconifyApi\IconSets\IconSet` where they took a prefix string.
 - `IconFinder`, `IconSetInfoFinder` and `IconSetInfoSummaryFinder` take an `AbeTwoThree\LaravelIconifyApi\IconSets\Contracts\IconSetResolver` instead of the file finder, and the cached finders take the resolver as their last constructor argument. To find where a set lives, resolve that contract and call `resolve($prefix)`: the `IconSet` it returns holds `iconsFile` and `infoFile`.
 - `LaravelIconifyApi::prefixes()` stays, and now lists the prefixes of every source.
-- The `TIconSetInfo` PHPStan type now marks every key but `prefix` optional, because a set may ship no info.
+- The `TIconSetInfo` PHPStan type now marks every key but `prefix` optional, because a set may ship no info, and types each of them `mixed`, because the info is not validated. `prefix` is always a string: when the info names none, or one that is not a string, it is the requested prefix.
+- In the `TIconResponse` and `TIconSetInfoSummary` PHPStan types, `lastModified` changed from a required `int` to an optional `int|float|string`, because the package copies it only when the set's JSON holds a truthy one.
 
 ### `enabled = false` no longer breaks `icon()`
 

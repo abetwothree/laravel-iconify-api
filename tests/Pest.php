@@ -37,6 +37,9 @@ function fixedResolver(IconSet $set): IconSetResolverContract
 {
     return new class($set) implements IconSetResolverContract
     {
+        /**
+         * Holds the one set this resolver answers for.
+         */
         public function __construct(private readonly IconSet $set) {}
 
         /**

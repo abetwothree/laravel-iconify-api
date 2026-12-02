@@ -41,8 +41,8 @@ class IconSetInfoSummaryFinder implements IconSetInfoSummaryFinderContract
         /** @var TIconSetData $content */
         $content = json_decode((string) file_get_contents($file), true);
 
-        // A hand-authored set may leave out either key. Upstream reports the requested prefix
-        // and copies lastModified only when it is truthy (packages/utils/src/icon-set/get-icons.ts).
+        // A hand-authored set may leave out either key. Upstream drops a missing prefix; falling back to the
+        // requested one is this package's choice. lastModified is copied only when truthy, as upstream does.
         /** @var TIconSetInfoSummary $data */
         $data = ['prefix' => is_string($content['prefix'] ?? null) ? $content['prefix'] : $prefix];
 
