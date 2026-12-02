@@ -16,19 +16,10 @@ trait CachesIcons
     /**
      * Bytes of an icon name that may be written into a cache key verbatim.
      *
-     * Bounds the name segment only; `MAX_CACHE_KEY_BYTES` bounds the whole key. The
-     * longest name in the bundled sets is 99 bytes, so no published set comes near this.
+     * Bounds the name segment only; `BoundsCacheKeys` bounds the whole key. The longest
+     * name in the bundled sets is 99 bytes, so no published set comes near this.
      */
     protected const MAX_ICON_KEY_NAME_BYTES = 128;
-
-    /**
-     * Bytes of a whole icon key, the store's own prefix included, before it is hashed.
-     *
-     * Memcached caps a key at 250 bytes and the `database` store keeps keys in a
-     * `varchar(255)`. A long `cache_key_prefix` or store prefix with a long name sent
-     * in a request could otherwise pass either limit, and the write would fail.
-     */
-    protected const MAX_CACHE_KEY_BYTES = 250;
 
     /**
      * An icon name that may be written into a cache key verbatim.
@@ -101,17 +92,14 @@ trait CachesIcons
      * The set token retires entries of another version or source, the shape version retires
      * older entry shapes, and `2s` keeps entries cached under `reject_unsafe_bodies` apart.
      *
-     * A key that would pass `MAX_CACHE_KEY_BYTES` with the store prefix is hashed whole. After
-     * the cache prefix the hashed form has two segments and a written key at least five, so
-     * the two cannot meet.
+     * A key the store prefix would push past the cache key limit is hashed whole; see
+     * `BoundsCacheKeys::boundedKey()`.
      */
     protected function iconKey(IconSet $set, string $icon): string
     {
         $shapeVersion = $this->rejectUnsafeBodies ? '2s' : '2';
-        $key = "{$this->cachePrefix}:{$set->prefix}:{$set->cacheToken()}:icon:{$shapeVersion}:".$this->iconKeySegment($icon);
-        $storePrefix = Cache::store($this->store)->getStore()->getPrefix();
 
-        return strlen($storePrefix.$key) <= self::MAX_CACHE_KEY_BYTES ? $key : "{$this->cachePrefix}:h:".hash('sha256', $key);
+        return $this->boundedKey("{$this->cachePrefix}:{$set->prefix}:{$set->cacheToken()}:icon:{$shapeVersion}:".$this->iconKeySegment($icon));
     }
 
     /**

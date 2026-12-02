@@ -38,10 +38,10 @@ trait CacheIconSetInfoSummary
 
     /**
      * Icon set metadata lives under a `meta:` segment that no icon name can address.
-     * See CachesIcons::iconKey().
+     * See CachesIcons::iconKey(). A key too long for the store is hashed whole, like an icon key.
      */
     protected function iconSetInfoSummaryKey(IconSet $set): string
     {
-        return "{$this->cachePrefix}:{$set->prefix}:{$set->cacheToken()}:meta:summary";
+        return $this->boundedKey("{$this->cachePrefix}:{$set->prefix}:{$set->cacheToken()}:meta:summary");
     }
 }

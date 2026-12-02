@@ -198,17 +198,33 @@ it('keeps writing the name itself for every name a cache key can hold', function
     ]);
 });
 
-it('hashes an icon key the store prefix would push past the cache key limit', function () {
-    Cache::extend('prefixed-array', fn () => Cache::repository(new class extends ArrayStore
+/**
+ * Points the package at an array store that reports a store prefix of the given length.
+ */
+function usePrefixedArrayStore(int $prefixBytes): void
+{
+    Cache::extend('prefixed-array', fn () => Cache::repository(new class($prefixBytes) extends ArrayStore
     {
+        /**
+         * Keeps the length of the store prefix to report.
+         */
+        public function __construct(private int $prefixBytes)
+        {
+            parent::__construct();
+        }
+
         public function getPrefix(): string
         {
-            return str_repeat('p', 60);
+            return str_repeat('p', $this->prefixBytes);
         }
     }));
     config()->set('cache.stores.prefixed', ['driver' => 'prefixed-array']);
     config()->set('iconify-api.cache_store', 'prefixed');
     config()->set('iconify-api.cache_key_prefix', 'iconify-icons');
+}
+
+it('hashes an icon key the store prefix would push past the cache key limit', function () {
+    usePrefixedArrayStore(60);
 
     $repo = new CacheRepository;
     $set = fakeIconSet('fluent-emoji-high-contrast');
@@ -220,6 +236,24 @@ it('hashes an icon key the store prefix would push past the cache key limit', fu
     // 60 bytes of store prefix and 193 of key would make 253, over memcached's 250.
     expect(cachedKeys('prefixed'))->toBe(['iconify-icons:h:'.hash('sha256', $written.$long), $written.'home'])
         ->and(array_keys($repo->getIcons($set, [$long, 'home'])['found']))->toBe([$long, 'home']);
+});
+
+it('hashes icon set metadata keys the store prefix would push past the cache key limit', function () {
+    usePrefixedArrayStore(210);
+
+    $repo = new CacheRepository;
+    $set = fakeIconSet();
+    $repo->setIconSetInfo($set, ['name' => 'Material Design Icons']);
+    $repo->setIconSetInfoSummary($set, ['name' => 'Material Design Icons', 'total' => 1]);
+    $written = 'iconify-icons:mdi:'.$set->cacheToken().':meta:';
+
+    // 210 bytes of store prefix and 44 of info key would make 254, over memcached's 250.
+    expect(cachedKeys('prefixed'))->toBe([
+        'iconify-icons:h:'.hash('sha256', $written.'info'),
+        'iconify-icons:h:'.hash('sha256', $written.'summary'),
+    ])
+        ->and($repo->getIconSetInfo($set))->toBe(['name' => 'Material Design Icons'])
+        ->and($repo->getIconSetInfoSummary($set))->toBe(['name' => 'Material Design Icons', 'total' => 1]);
 });
 
 it('serves an icon with a hashed key from the cache instead of the finder', function () {

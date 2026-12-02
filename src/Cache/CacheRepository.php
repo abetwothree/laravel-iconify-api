@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace AbeTwoThree\LaravelIconifyApi\Cache;
 
+use AbeTwoThree\LaravelIconifyApi\Cache\Concerns\BoundsCacheKeys;
 use AbeTwoThree\LaravelIconifyApi\Cache\Concerns\CacheIconSetInfo;
 use AbeTwoThree\LaravelIconifyApi\Cache\Concerns\CacheIconSetInfoSummary;
 use AbeTwoThree\LaravelIconifyApi\Cache\Concerns\CachesIcons;
@@ -12,6 +13,7 @@ use Illuminate\Support\Facades\Cache;
 
 class CacheRepository
 {
+    use BoundsCacheKeys;
     use CacheIconSetInfo;
     use CacheIconSetInfoSummary;
     use CachesIcons;
