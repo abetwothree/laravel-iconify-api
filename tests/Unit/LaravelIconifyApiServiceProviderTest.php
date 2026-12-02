@@ -73,6 +73,9 @@ it('covers dotted fallback component collision lookup', function () {
         ->with('components.foo.bar.baz')
         ->andReturn(true);
 
+    // Booting the provider registers the package's view namespace on the mocked factory.
+    View::shouldReceive('addNamespace')->withArgs(fn (string $namespace): bool => $namespace === 'iconify-api');
+
     app()->register(LaravelIconifyApiServiceProvider::class, force: true);
 
     /** @var array<string, string> $aliases */

@@ -49,6 +49,7 @@ class LaravelIconifyApiServiceProvider extends PackageServiceProvider
         $package
             ->name('laravel-iconify-api')
             ->hasConfigFile()
+            ->hasViews('iconify-api')
             ->hasRoute('api')
             ->hasInstallCommand(function (InstallCommand $command) {
                 $command
