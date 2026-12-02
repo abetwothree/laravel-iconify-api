@@ -17,6 +17,9 @@ class ComposerCollectionSource implements IconSetSource
 
     public const string PACKAGE = 'iconify/json';
 
+    /**
+     * Takes the Composer view of the installed packages.
+     */
     public function __construct(protected InstalledPackages $packages) {}
 
     /**

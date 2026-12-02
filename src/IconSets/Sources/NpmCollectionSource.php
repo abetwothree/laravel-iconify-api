@@ -15,6 +15,11 @@ class NpmCollectionSource implements IconSetSource
     public const string NAME = 'npm-collection';
 
     /**
+     * Memoised collection version; sources live as long as the scoped resolver, so this is per request.
+     */
+    protected ?string $collectionVersion = null;
+
+    /**
      * @param  string  $path  The `node_modules` folder holding the `@iconify/json` package.
      */
     public function __construct(protected string $path) {}
@@ -30,7 +35,7 @@ class NpmCollectionSource implements IconSetSource
 
         $file = $this->jsonFolder().'/'.$prefix.'.json';
 
-        return $this->combinedSet($file, $prefix, self::NAME, $this->packageFolder().'/package.json');
+        return $this->combinedSet($file, $prefix, self::NAME, version: $this->collectionVersion());
     }
 
     /**
@@ -41,6 +46,19 @@ class NpmCollectionSource implements IconSetSource
     public function prefixes(): array
     {
         return $this->jsonFilePrefixes($this->jsonFolder());
+    }
+
+    /**
+     * The `@iconify/json` version from its package.json, or null so each set falls back to its modified time.
+     */
+    protected function collectionVersion(): ?string
+    {
+        if ($this->collectionVersion === null) {
+            $version = $this->readJsonFile($this->packageFolder().'/package.json')['version'] ?? null;
+            $this->collectionVersion = is_string($version) ? $version : '';
+        }
+
+        return $this->collectionVersion === '' ? null : $this->collectionVersion;
     }
 
     /**

@@ -47,3 +47,18 @@ it('lists the json files sorted and nothing when the folder is missing', functio
     expect((new NpmCollectionSource($root))->prefixes())->toBe(['alpha', 'zeta'])
         ->and((new NpmCollectionSource(temporaryDirectory()))->prefixes())->toBe([]);
 });
+
+it('reads the collection version once per source instance', function () {
+    $root = temporaryDirectory();
+    mkdir($root.'/@iconify/json/json', 0777, true);
+    writeCombinedSet($root.'/@iconify/json/json', 'custom');
+    file_put_contents($root.'/@iconify/json/package.json', '{"version":"1.0.0"}');
+    $source = new NpmCollectionSource($root);
+
+    expect($source->find('custom')?->version)->toBe('1.0.0');
+
+    file_put_contents($root.'/@iconify/json/package.json', '{"version":"2.0.0"}');
+
+    expect($source->find('custom')?->version)->toBe('1.0.0')
+        ->and((new NpmCollectionSource($root))->find('custom')?->version)->toBe('2.0.0');
+});

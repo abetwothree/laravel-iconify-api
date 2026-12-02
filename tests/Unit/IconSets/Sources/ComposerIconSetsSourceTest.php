@@ -132,3 +132,30 @@ it('keeps scanning past a broken package that shares a prefix with a good one', 
     expect($source->prefixes())->toBe(['glyphs'])
         ->and(normalisePath((string) $source->find('glyphs')?->iconsFile))->toContain('/other/glyphs/icons.json');
 });
+
+it('scans the installed packages once per source instance', function () {
+    $root = temporaryDirectory();
+    $packages = new class extends FakeInstalledPackages
+    {
+        public function __construct()
+        {
+            parent::__construct([]);
+        }
+
+        /**
+         * Installs a fake package after the source was built.
+         */
+        public function install(string $name, string $path): void
+        {
+            $this->packages[$name] = ['path' => $path, 'version' => '1.0.0', 'type' => 'iconify-set'];
+        }
+    };
+    $source = new ComposerIconSetsSource($packages);
+
+    expect($source->find('late'))->toBeNull();
+
+    $packages->install('acme/late', writeIconSetPackage($root, 'late', '{}'));
+
+    expect($source->find('late'))->toBeNull()
+        ->and((new ComposerIconSetsSource($packages))->find('late')?->prefix)->toBe('late');
+});

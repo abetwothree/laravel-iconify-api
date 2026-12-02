@@ -17,6 +17,16 @@ class ComposerIconSetsSource implements IconSetSource
 
     public const string PACKAGE_TYPE = 'iconify-set';
 
+    /**
+     * Memoised install paths and prefixes; sources live as long as the scoped resolver, so this is per request.
+     *
+     * @var list<array{package: string, path: string, prefix: string}>|null
+     */
+    protected ?array $installed = null;
+
+    /**
+     * Takes the Composer view of the installed packages.
+     */
     public function __construct(protected InstalledPackages $packages) {}
 
     /**
@@ -34,10 +44,9 @@ class ComposerIconSetsSource implements IconSetSource
             return $direct;
         }
 
-        foreach ($this->packages->packagesOfType(self::PACKAGE_TYPE) as $package) {
-            $path = $this->packages->installPath($package);
-            $set = $path !== null && $this->packagePrefix($package, $path) === $prefix
-                ? $this->splitSet($path, $prefix, self::NAME, version: $this->packages->version($package))
+        foreach ($this->installed() as $entry) {
+            $set = $entry['prefix'] === $prefix
+                ? $this->splitSet($entry['path'], $prefix, self::NAME, version: $this->packages->version($entry['package']))
                 : null;
 
             if ($set !== null) {
@@ -57,11 +66,9 @@ class ComposerIconSetsSource implements IconSetSource
     {
         $prefixes = [];
 
-        foreach ($this->packages->packagesOfType(self::PACKAGE_TYPE) as $package) {
-            $path = $this->packages->installPath($package);
-
-            if ($path !== null && is_file($path.'/icons.json')) {
-                $prefixes[] = $this->packagePrefix($package, $path);
+        foreach ($this->installed() as $entry) {
+            if (is_file($entry['path'].'/icons.json')) {
+                $prefixes[] = $entry['prefix'];
             }
         }
 
@@ -80,6 +87,30 @@ class ComposerIconSetsSource implements IconSetSource
         }
 
         return $this->splitSet($path, $prefix, self::NAME, version: $this->packages->version($package));
+    }
+
+    /**
+     * Reads every `iconify-set` package's install path and prefix once.
+     *
+     * @return list<array{package: string, path: string, prefix: string}>
+     */
+    protected function installed(): array
+    {
+        if ($this->installed !== null) {
+            return $this->installed;
+        }
+
+        $installed = [];
+
+        foreach ($this->packages->packagesOfType(self::PACKAGE_TYPE) as $package) {
+            $path = $this->packages->installPath($package);
+
+            if ($path !== null) {
+                $installed[] = ['package' => $package, 'path' => $path, 'prefix' => $this->packagePrefix($package, $path)];
+            }
+        }
+
+        return $this->installed = $installed;
     }
 
     /**
