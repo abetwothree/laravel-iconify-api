@@ -11,7 +11,7 @@ uses(TestCase::class)->in(__DIR__);
  * Every cache key currently held by a store, in insertion order.
  *
  * Reads the backing property rather than calling `ArrayStore::all()`, which only exists
- * in recent Laravel — this package supports 11 through 13, and the lowest-dependency CI
+ * in recent Laravel — this package supports 12 and 13, and the lowest-dependency CI
  * job resolves a framework without it.
  *
  * @return array<int, string>

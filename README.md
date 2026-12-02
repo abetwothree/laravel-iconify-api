@@ -23,8 +23,10 @@ Additionally, this package provides a convenient way to render Iconify icons inl
 
 ## Requirements
 
-- PHP 8.5, 8.4
-- Laravel 13.x, 12.x or 11.x
+- PHP 8.6, 8.5 or 8.4
+- Laravel 13.x (13.45 or later) or 12.x
+
+On PHP 8.6, use Laravel 13: Laravel 12 still calls `spl_object_hash()`, which PHP 8.6 deprecates.
 
 ## How To Use
 
@@ -351,6 +353,12 @@ The MVP of this package was to provide an API for on demand icons in your Larave
 - [ ] List icons categorized in a collection.
 - [ ] Search endpoint for icons.
 - [ ] Keywords endpoint for icons.
+
+## Upgrading to 2.0
+
+### Laravel 11 is no longer supported
+
+Version 2.0 requires Laravel 13.45 or later, or Laravel 12.x, and PHP 8.4 or later. Upgrade Laravel before you upgrade this package. PHP 8.6 needs Laravel 13.45 or later.
 
 ## Upgrading to 1.6
 
