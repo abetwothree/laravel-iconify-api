@@ -33,12 +33,16 @@ use Spatie\LaravelPackageTools\PackageServiceProvider;
 class LaravelIconifyApiServiceProvider extends PackageServiceProvider
 {
     /**
-     * Boots the package unless iconify-api.enabled is off. The icons_location check runs either way.
+     * Boots the package unless iconify-api.enabled is off. The icons_location check and `about` run either way.
      */
     public function boot(): static
     {
         // icon() still applies the icons_location shim to a disabled package, so its notice runs before the guard.
         $this->checkRemovedIconsLocationConfig();
+
+        if ($this->app->runningInConsole()) {
+            $this->registerAboutCommand();
+        }
 
         if (! config()->boolean('iconify-api.enabled')) {
             return $this;
@@ -82,10 +86,6 @@ class LaravelIconifyApiServiceProvider extends PackageServiceProvider
     public function packageBooted(): void
     {
         $this->checkRemovedHelperConfig();
-
-        if ($this->app->runningInConsole()) {
-            $this->registerAboutCommand();
-        }
 
         $this->registerBladeDirective();
 

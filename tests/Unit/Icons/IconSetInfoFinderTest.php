@@ -84,3 +84,16 @@ it('throws for a set no source holds', function () {
     expect(fn () => resolve(IconSetInfoFinder::class)->find('brand'))
         ->toThrow(IconSetNotFoundException::class, 'Could not find the icons file for the set: brand');
 });
+
+it('reports the requested prefix when the info names one that is not a string', function (string $json) {
+    $root = temporaryDirectory();
+    writeSplitSet($root, 'brand');
+    file_put_contents($root.'/brand/info.json', $json);
+    useIconSources([['source' => 'path', 'path' => $root]]);
+
+    expect(resolve(IconSetInfoFinder::class)->find('brand')['prefix'])->toBe('brand');
+})->with([
+    'a number' => '{"prefix":7,"name":"Brand"}',
+    'a list' => '{"prefix":["brand"]}',
+    'a boolean' => '{"prefix":true}',
+]);

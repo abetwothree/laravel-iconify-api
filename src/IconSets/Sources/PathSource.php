@@ -28,7 +28,10 @@ class PathSource implements IconSetSource
             return null;
         }
 
-        return $this->splitSet($this->path.'/'.$prefix, $prefix, self::NAME)
+        $folder = $this->path.'/'.$prefix;
+
+        // Editing info.json alone must bust cached info, so the version follows the later of the two files.
+        return $this->splitSet($folder, $prefix, self::NAME, version: $this->modifiedTimeVersion($folder.'/icons.json', $folder.'/info.json'))
             ?? $this->combinedSet($this->path.'/'.$prefix.'.json', $prefix, self::NAME);
     }
 

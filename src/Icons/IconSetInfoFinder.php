@@ -28,7 +28,7 @@ class IconSetInfoFinder implements IconSetInfoFinderContract
     {
         $info = $this->readInfo($this->resolver->resolve($prefix));
 
-        if (! isset($info['prefix'])) {
+        if (! is_string($info['prefix'] ?? null)) {
             $info['prefix'] = $prefix;
         }
 

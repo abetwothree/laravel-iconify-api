@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 use AbeTwoThree\LaravelIconifyApi\Facades\LaravelIconifyApi;
 use AbeTwoThree\LaravelIconifyApi\IconSets\Contracts\InstalledPackages as InstalledPackagesContract;
+use AbeTwoThree\LaravelIconifyApi\LaravelIconifyApiServiceProvider;
 use AbeTwoThree\LaravelIconifyApi\Tests\Fixtures\Composer\FakeInstalledPackages;
+use Illuminate\Foundation\Console\AboutCommand;
 
 it('lists each source with the sets it found in php artisan about', function () {
     $two = temporaryDirectory();
@@ -44,4 +46,13 @@ it('shows none when no sources are configured', function () {
     useIconSources([]);
 
     expect(iconifyAboutSection()['sources'])->toBe('none');
+});
+
+it('still shows the Iconify section while the package is disabled', function () {
+    config()->set('iconify-api.enabled', false);
+    AboutCommand::flushState();
+
+    app()->register(LaravelIconifyApiServiceProvider::class, force: true);
+
+    expect(iconifyAboutSection())->toHaveKeys(['version', 'cache_store', 'sources']);
 });

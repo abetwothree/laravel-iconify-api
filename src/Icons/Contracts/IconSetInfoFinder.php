@@ -7,33 +7,27 @@ namespace AbeTwoThree\LaravelIconifyApi\Icons\Contracts;
 use AbeTwoThree\LaravelIconifyApi\IconSets\IconSetNotFoundException;
 
 /**
- * The info is read verbatim from the set, and a set may ship none, so every key but `prefix` can be missing.
+ * The info is read from the set's JSON, which this package does not validate, so every key but `prefix` can be
+ * missing and holds whatever the file holds. `prefix` is always a string: the requested one when the set names none.
  *
  * @phpstan-type TIconSetInfo = array{
  *      prefix: string,
- *      name?: string,
- *      total?: int,
- *      version?: string,
- *      author?: array{
- *          name: string,
- *          url: string,
- *      },
- *      license?: array{
- *          title: string,
- *          spdx: string,
- *          url: string,
- *      },
- *      height?: int,
- *      category?: string,
- *      tags?: array<int,string>,
- *      palette?: bool,
- *      samples?: array<int,string>,
+ *      name?: mixed,
+ *      total?: mixed,
+ *      version?: mixed,
+ *      author?: mixed,
+ *      license?: mixed,
+ *      height?: mixed,
+ *      category?: mixed,
+ *      tags?: mixed,
+ *      palette?: mixed,
+ *      samples?: mixed,
  * }
  */
 interface IconSetInfoFinder
 {
     /**
-     * Reads an icon set's info, adding its `prefix` when the set does not name one.
+     * Reads an icon set's info, adding its `prefix` when the set does not name one as a string.
      *
      * @return TIconSetInfo
      *

@@ -40,11 +40,13 @@ trait ReadsIconSetFolders
     }
 
     /**
-     * Versions a file by its modified time, so editing the file busts caches keyed on the version.
+     * Versions files by the latest modified time among them, so editing any of them busts caches keyed on the version.
      */
-    protected function modifiedTimeVersion(string $file): string
+    protected function modifiedTimeVersion(string $file, string ...$others): string
     {
-        return 'mtime:'.(@filemtime($file) ?: 0);
+        $times = array_map(static fn (string $path): int => @filemtime($path) ?: 0, [$file, ...$others]);
+
+        return 'mtime:'.max($times);
     }
 
     /**

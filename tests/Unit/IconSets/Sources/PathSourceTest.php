@@ -86,3 +86,27 @@ it('leaves out folders whose names find() would reject', function () {
     expect((new PathSource($root))->prefixes())->toBe(['good'])
         ->and((new PathSource($root))->find('x..y'))->toBeNull();
 });
+
+it('changes a split set version when only its info file is edited', function () {
+    $root = temporaryDirectory();
+    writeSplitSet($root, 'brand');
+    touch($root.'/brand/icons.json', 1700000000);
+    touch($root.'/brand/info.json', 1700000000);
+    $source = new PathSource($root);
+    $before = $source->find('brand')?->version;
+
+    touch($root.'/brand/info.json', 1700000100);
+    clearstatcache();
+
+    expect($before)->toBe('mtime:1700000000')
+        ->and($source->find('brand')?->version)->toBe('mtime:1700000100');
+});
+
+it('versions a split set by its icons file when it has no info file', function () {
+    $root = temporaryDirectory();
+    writeSplitSet($root, 'brand');
+    unlink($root.'/brand/info.json');
+    touch($root.'/brand/icons.json', 1700000000);
+
+    expect((new PathSource($root))->find('brand')?->version)->toBe('mtime:1700000000');
+});
