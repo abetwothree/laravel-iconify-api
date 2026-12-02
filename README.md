@@ -276,6 +276,8 @@ Values from `defaults` are applied to every rendered icon. Per-icon options (hel
 
 The package serves and renders icon bodies exactly as they appear in the set file, through the API, `icon()`, `<x-icon>` and the facade. Iconify does not check bodies either. It assumes the set's author already did, so a body from a set you do not fully trust can contain script.
 
+`<x-icon>` prints the rendered SVG exactly as it is and never compiles it as a Blade template, so text in a body or an attribute value that looks like Blade syntax appears as written.
+
 Check a body with `IconBody::isSafe()`, which returns a `bool`:
 
 ```php

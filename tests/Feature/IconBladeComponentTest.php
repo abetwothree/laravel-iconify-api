@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use AbeTwoThree\LaravelIconifyApi\LaravelIconifyApiServiceProvider;
 use Illuminate\Support\Facades\Blade;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\View;
 use Illuminate\View\Component;
 
@@ -15,6 +16,56 @@ class ExistingIconComponent extends Component
     }
 }
 
+/**
+ * Tracks a temp directory for removal, or hands back and clears every tracked one when given none.
+ *
+ * @return array<int, string>
+ */
+function trackedBladeProbeSetDirectories(?string $add = null): array
+{
+    static $directories = [];
+
+    if ($add !== null) {
+        $directories[] = $add;
+
+        return [];
+    }
+
+    $taken = $directories;
+    $directories = [];
+
+    return $taken;
+}
+
+afterEach(function () {
+    foreach (trackedBladeProbeSetDirectories() as $directory) {
+        File::deleteDirectory($directory);
+    }
+});
+
+/**
+ * Points icons_location at a temp set whose one icon body holds a Blade echo, and returns the set's prefix.
+ */
+function installBladeProbeSet(): string
+{
+    // Letters only, so the prefix in the rendered class can never spell the marker's result.
+    $prefix = 'blade-probe-'.strtr(bin2hex(random_bytes(4)), '0123456789', 'ghijklmnop');
+    $base = sys_get_temp_dir().'/iconify-api-blade-probe-'.uniqid('', true);
+    trackedBladeProbeSetDirectories($base);
+    mkdir("{$base}/@iconify-json/{$prefix}", 0777, true);
+
+    file_put_contents("{$base}/@iconify-json/{$prefix}/icons.json", json_encode([
+        'prefix' => $prefix,
+        'lastModified' => 1,
+        'icons' => ['probe' => ['body' => '<text>{{ 7*191 }}</text>']],
+        'aliases' => [],
+    ], JSON_THROW_ON_ERROR));
+
+    config()->set('iconify-api.icons_location', $base);
+
+    return $prefix;
+}
+
 it('renders svg with icon blade component', function () {
     $svg = Blade::render('<x-icon name="heroicons:clock" />', [], true);
 
@@ -23,6 +74,24 @@ it('renders svg with icon blade component', function () {
         ->toContain('<svg ')
         ->toContain('viewBox=')
         ->toContain('</svg>');
+});
+
+it('prints exactly what icon() renders, with no trailing newline', function () {
+    expect(Blade::render('<x-icon name="heroicons:clock" />', [], true))->toBe(icon('heroicons:clock'));
+});
+
+it('prints attribute values verbatim instead of compiling them as blade', function () {
+    $svg = Blade::render('<x-icon name="heroicons:clock" :title="$title" />', ['title' => '{{ 7*191 }}'], true);
+
+    expect($svg)->toContain('title="{{ 7*191 }}"')->not->toContain('1337');
+});
+
+it('prints icon bodies verbatim instead of compiling them as blade', function () {
+    $prefix = installBladeProbeSet();
+
+    $svg = Blade::render("<x-icon name=\"{$prefix}:probe\" />", [], true);
+
+    expect($svg)->toContain('<text>{{ 7*191 }}</text>')->not->toContain('1337');
 });
 
 it('forwards custom attributes and class to blade component', function () {
@@ -111,6 +180,9 @@ it('does not override an existing anonymous component with a hyphenated name', f
         ->once()
         ->with('components.existing-icon')
         ->andReturn(true);
+
+    // Booting the provider registers the package's view namespace on the mocked factory.
+    View::shouldReceive('addNamespace')->withArgs(fn (string $namespace): bool => $namespace === 'iconify-api');
 
     config()->set('iconify-api.inline.component.name', 'existing-icon');
     app()->register(LaravelIconifyApiServiceProvider::class, force: true);
