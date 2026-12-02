@@ -5,7 +5,30 @@ declare(strict_types=1);
 use AbeTwoThree\LaravelIconifyApi\Cache\CacheRepository;
 use AbeTwoThree\LaravelIconifyApi\Icons\IconFinder;
 use AbeTwoThree\LaravelIconifyApi\Icons\IconFinderCached;
+use AbeTwoThree\LaravelIconifyApi\IconSets\Contracts\IconSetResolver as IconSetResolverContract;
+use AbeTwoThree\LaravelIconifyApi\IconSets\IconSet;
 use Illuminate\Support\Facades\Cache;
+
+/**
+ * A resolver stub that always answers with the given set.
+ */
+function resolverFor(IconSet $set): IconSetResolverContract
+{
+    $resolver = Mockery::mock(IconSetResolverContract::class);
+    $resolver->shouldReceive('resolve')->andReturn($set);
+
+    return $resolver;
+}
+
+/**
+ * An icon entry for one name, shaped like the finder returns it.
+ *
+ * @return array{icons: array<string, array{body: string}>, aliases: array<string, never>, defaults: array<string, never>}
+ */
+function iconEntry(string $name): array
+{
+    return ['icons' => [$name => ['body' => '<path />']], 'aliases' => [], 'defaults' => []];
+}
 
 it('covers cache repository traits getters and setters', function () {
     config()->set('iconify-api.cache_store', 'array');
@@ -19,22 +42,24 @@ it('covers cache repository traits getters and setters', function () {
         'name' => 'Material Design Icons',
     ];
 
-    $repo->setIconSetInfo('mdi', $iconSetInfo);
-    expect($repo->getIconSetInfo('mdi'))->toBe($iconSetInfo);
+    $set = fakeIconSet();
 
-    Cache::store('array')->put('iconify-icons:mdi:meta:info', 'not-array');
-    expect($repo->getIconSetInfo('mdi'))->toBeNull();
+    $repo->setIconSetInfo($set, $iconSetInfo);
+    expect($repo->getIconSetInfo($set))->toBe($iconSetInfo);
+
+    Cache::store('array')->put('iconify-icons:mdi:'.$set->cacheToken().':meta:info', 'not-array');
+    expect($repo->getIconSetInfo($set))->toBeNull();
 
     $summary = [
         'prefix' => 'mdi',
         'lastModified' => 1,
     ];
 
-    $repo->setIconSetInfoSummary('mdi', $summary);
-    expect($repo->getIconSetInfoSummary('mdi'))->toBe($summary);
+    $repo->setIconSetInfoSummary($set, $summary);
+    expect($repo->getIconSetInfoSummary($set))->toBe($summary);
 
-    Cache::store('array')->put('iconify-icons:mdi:meta:summary', 'not-array');
-    expect($repo->getIconSetInfoSummary('mdi'))->toBeNull();
+    Cache::store('array')->put('iconify-icons:mdi:'.$set->cacheToken().':meta:summary', 'not-array');
+    expect($repo->getIconSetInfoSummary($set))->toBeNull();
 
     $iconData = [
         'icons' => ['home' => ['body' => '<path />']],
@@ -42,9 +67,9 @@ it('covers cache repository traits getters and setters', function () {
         'defaults' => [],
     ];
 
-    $repo->setIcon('mdi', 'home', $iconData);
+    $repo->setIcon($set, 'home', $iconData);
 
-    $icons = $repo->getIcons('mdi', ['home', 'missing']);
+    $icons = $repo->getIcons($set, ['home', 'missing']);
     expect($icons['found'])->toHaveKey('home');
     expect($icons['not_found'])->toBe(['missing']);
 });
@@ -62,9 +87,9 @@ it('serves a cached icon written without the optional defaults key', function ()
         'aliases' => [],
     ];
 
-    $repo->setIcon('test', 'no-defaults', $entry);
+    $repo->setIcon(fakeIconSet('test'), 'no-defaults', $entry);
 
-    $result = $repo->getIcons('test', ['no-defaults']);
+    $result = $repo->getIcons(fakeIconSet('test'), ['no-defaults']);
 
     expect($result['found'])->toBe(['no-defaults' => $entry]);
     expect($result['not_found'])->toBe([]);
@@ -78,24 +103,24 @@ it('expires a cached miss but keeps a cached hit forever', function () {
 
     $repo = new CacheRepository;
 
-    $repo->setIcon('test', 'junk', [
+    $repo->setIcon(fakeIconSet('test'), 'junk', [
         'icons' => [],
         'aliases' => [],
         'defaults' => [],
         'not_found' => ['junk'],
     ]);
 
-    $repo->setIcon('test', 'real', [
+    $repo->setIcon(fakeIconSet('test'), 'real', [
         'icons' => ['real' => ['body' => '<path />']],
         'aliases' => [],
         'defaults' => [],
     ]);
 
-    expect($repo->getIcons('test', ['junk', 'real'])['found'])->toHaveKeys(['junk', 'real']);
+    expect($repo->getIcons(fakeIconSet('test'), ['junk', 'real'])['found'])->toHaveKeys(['junk', 'real']);
 
     test()->travel(301)->seconds();
 
-    $after = $repo->getIcons('test', ['junk', 'real']);
+    $after = $repo->getIcons(fakeIconSet('test'), ['junk', 'real']);
 
     expect($after['found'])->toHaveKey('real')
         ->and($after['not_found'])->toBe(['junk']);
@@ -109,14 +134,14 @@ it('does not cache a miss at all when the ttl is zero', function () {
 
     $repo = new CacheRepository;
 
-    $repo->setIcon('test', 'junk', [
+    $repo->setIcon(fakeIconSet('test'), 'junk', [
         'icons' => [],
         'aliases' => [],
         'defaults' => [],
         'not_found' => ['junk'],
     ]);
 
-    expect($repo->getIcons('test', ['junk'])['not_found'])->toBe(['junk']);
+    expect($repo->getIcons(fakeIconSet('test'), ['junk'])['not_found'])->toBe(['junk']);
     expect(cachedKeys())->toBe([]);
 });
 
@@ -129,6 +154,7 @@ it('caches an icon whose name a cache key cannot hold', function () {
 
     // A hand-authored set may use any of these. Memcached rejects a key holding a
     // space or a control character outright, and caps the key at 250 bytes.
+    $handSet = fakeIconSet('hand-authored');
     $names = [
         'a space',
         "a\nnewline",
@@ -147,11 +173,11 @@ it('caches an icon whose name a cache key cannot hold', function () {
             'defaults' => [],
         ];
 
-        $repo->setIcon('hand-authored', $name, $entries[$name]);
+        $repo->setIcon($handSet, $name, $entries[$name]);
     }
 
     $expected = array_map(
-        static fn (string $name): string => 'iconify-icons:hand-authored:icon:2:h:'.hash('sha256', $name),
+        static fn (string $name): string => 'iconify-icons:hand-authored:'.$handSet->cacheToken().':icon:2:h:'.hash('sha256', $name),
         $names,
     );
 
@@ -160,7 +186,7 @@ it('caches an icon whose name a cache key cannot hold', function () {
         ->and(array_unique($expected))->toHaveCount(count($names));
 
     // And every one of them reads back as itself.
-    $result = $repo->getIcons('hand-authored', $names);
+    $result = $repo->getIcons($handSet, $names);
 
     expect($result['found'])->toBe($entries)
         ->and($result['not_found'])->toBe([]);
@@ -175,10 +201,11 @@ it('keeps writing the name itself for every name a cache key can hold', function
 
     // The longest name in the 235 sets bundled with `@iconify/json` is 99 bytes, so
     // the documented key format still describes every entry a real icon set writes.
+    $set = fakeIconSet();
     $names = ['home', 'account-circle', '24-hours', str_repeat('x', 128)];
 
     foreach ($names as $name) {
-        $repo->setIcon('mdi', $name, [
+        $repo->setIcon($set, $name, [
             'icons' => [$name => ['body' => '<path />']],
             'aliases' => [],
             'defaults' => [],
@@ -186,10 +213,10 @@ it('keeps writing the name itself for every name a cache key can hold', function
     }
 
     expect(cachedKeys())->toBe([
-        'iconify-icons:mdi:icon:2:home',
-        'iconify-icons:mdi:icon:2:account-circle',
-        'iconify-icons:mdi:icon:2:24-hours',
-        'iconify-icons:mdi:icon:2:'.str_repeat('x', 128),
+        'iconify-icons:mdi:'.$set->cacheToken().':icon:2:home',
+        'iconify-icons:mdi:'.$set->cacheToken().':icon:2:account-circle',
+        'iconify-icons:mdi:'.$set->cacheToken().':icon:2:24-hours',
+        'iconify-icons:mdi:'.$set->cacheToken().':icon:2:'.str_repeat('x', 128),
     ]);
 });
 
@@ -209,7 +236,7 @@ it('serves an icon with a hashed key from the cache instead of the finder', func
     $finder = Mockery::mock(IconFinder::class);
     $finder->shouldReceive('find')->once()->with('hand-authored', [$name])->andReturn([$name => $entry]);
 
-    $cached = new IconFinderCached($finder, new CacheRepository);
+    $cached = new IconFinderCached($finder, new CacheRepository, resolverFor(fakeIconSet('hand-authored')));
 
     expect($cached->find('hand-authored', [$name]))->toBe([$name => $entry]);
 
@@ -231,7 +258,7 @@ it('treats an entry cached under an older shape version as a miss', function () 
         'aliases' => [],
     ]);
 
-    $result = $repo->getIcons('test', ['stale']);
+    $result = $repo->getIcons(fakeIconSet('test'), ['stale']);
 
     expect($result['found'])->toBe([]);
     expect($result['not_found'])->toBe(['stale']);
@@ -243,14 +270,113 @@ it('keys icons on the reject_unsafe_bodies switch', function (bool $switch, stri
     config()->set('iconify-api.cache_key_prefix', 'iconify-icons');
     config()->set('iconify-api.reject_unsafe_bodies', $switch);
 
-    (new CacheRepository)->setIcon('mdi', 'home', [
+    (new CacheRepository)->setIcon(fakeIconSet(), 'home', [
         'icons' => ['home' => ['body' => '<path />']],
         'aliases' => [],
         'defaults' => [],
     ]);
 
-    expect(cachedKeys())->toBe([$expectedKey]);
+    expect(cachedKeys())->toBe(['iconify-icons:mdi:'.fakeIconSet()->cacheToken().':'.$expectedKey]);
 })->with([
-    'switch off keeps the existing key' => [false, 'iconify-icons:mdi:icon:2:home'],
-    'switch on uses its own key space' => [true, 'iconify-icons:mdi:icon:2s:home'],
+    'switch off keeps the existing key' => [false, 'icon:2:home'],
+    'switch on uses its own key space' => [true, 'icon:2s:home'],
 ]);
+
+it('misses after the set version changes', function () {
+    config()->set('iconify-api.cache_store', 'array');
+    $repo = new CacheRepository;
+
+    $repo->setIcon(fakeIconSet(version: '1.0.0'), 'home', iconEntry('home'));
+
+    expect($repo->getIcons(fakeIconSet(version: '1.0.0'), ['home'])['found'])->toHaveKey('home')
+        ->and($repo->getIcons(fakeIconSet(version: '1.0.1'), ['home'])['not_found'])->toBe(['home']);
+});
+
+it('misses after the set moves source at the same version', function () {
+    config()->set('iconify-api.cache_store', 'array');
+    $repo = new CacheRepository;
+
+    $repo->setIcon(fakeIconSet(source: 'npm-icon-sets'), 'home', iconEntry('home'));
+
+    expect($repo->getIcons(fakeIconSet(source: 'composer-icon-sets'), ['home'])['not_found'])->toBe(['home']);
+});
+
+it('never builds a v2 icon key equal to the v1 key for the same prefix and name', function (string $version, string $source) {
+    config()->set('iconify-api.cache_store', 'array');
+    config()->set('iconify-api.cache_key_prefix', 'iconify-icons');
+
+    (new CacheRepository)->setIcon(fakeIconSet('mdi', $version, $source), 'home', iconEntry('home'));
+
+    expect(cachedKeys())->toHaveCount(1)
+        ->not->toContain('iconify-icons:mdi:icon:2:home');
+})->with([
+    'npm' => ['1.0.0', 'npm-icon-sets'],
+    'composer' => ['2.3.4', 'composer-collection'],
+    'path mtime' => ['mtime:1700000000', 'path'],
+]);
+
+it('expires found entries after found_cache_ttl', function () {
+    config()->set('iconify-api.cache_store', 'array');
+    $repo = new CacheRepository;
+    $set = fakeIconSet();
+
+    $repo->setIcon($set, 'home', iconEntry('home'));
+    $repo->setIconSetInfo($set, ['prefix' => 'mdi']);
+    $repo->setIconSetInfoSummary($set, ['prefix' => 'mdi']);
+
+    expect($repo->getIcons($set, ['home'])['found'])->toHaveKey('home')
+        ->and($repo->getIconSetInfo($set))->not->toBeNull()
+        ->and($repo->getIconSetInfoSummary($set))->not->toBeNull();
+
+    test()->travel(2592001)->seconds();
+
+    expect($repo->getIcons($set, ['home'])['not_found'])->toBe(['home'])
+        ->and($repo->getIconSetInfo($set))->toBeNull()
+        ->and($repo->getIconSetInfoSummary($set))->toBeNull();
+});
+
+it('keeps found entries forever when found_cache_ttl is null', function () {
+    config()->set('iconify-api.cache_store', 'array');
+    config()->set('iconify-api.found_cache_ttl', null);
+    $repo = new CacheRepository;
+
+    $repo->setIcon(fakeIconSet(), 'home', iconEntry('home'));
+
+    test()->travel(10)->years();
+
+    expect($repo->getIcons(fakeIconSet(), ['home'])['found'])->toHaveKey('home');
+});
+
+it('does not store found entries when found_cache_ttl is zero', function () {
+    config()->set('iconify-api.cache_store', 'array');
+    config()->set('iconify-api.found_cache_ttl', 0);
+    $repo = new CacheRepository;
+    $set = fakeIconSet();
+
+    $repo->setIcon($set, 'home', iconEntry('home'));
+    $repo->setIconSetInfo($set, ['prefix' => 'mdi']);
+    $repo->setIconSetInfoSummary($set, ['prefix' => 'mdi']);
+
+    expect(cachedKeys())->toBe([]);
+});
+
+it('reads every entry back when the app forbids cached objects', function () {
+    // Laravel 13's app default. Testbench leaves it unset, so nothing else in the suite runs with it.
+    config()->set('cache.serializable_classes', false);
+    config()->set('iconify-api.cache_store', 'file');
+    Cache::purge('file');
+    Cache::store('file')->clear();
+
+    $repo = new CacheRepository;
+    $set = fakeIconSet();
+
+    $repo->setIcon($set, 'home', iconEntry('home'));
+    $repo->setIconSetInfo($set, ['prefix' => 'mdi', 'name' => 'Material']);
+    $repo->setIconSetInfoSummary($set, ['prefix' => 'mdi', 'lastModified' => 1]);
+
+    expect($repo->getIcons($set, ['home'])['found'])->toBe(['home' => iconEntry('home')])
+        ->and($repo->getIconSetInfo($set))->toBe(['prefix' => 'mdi', 'name' => 'Material'])
+        ->and($repo->getIconSetInfoSummary($set))->toBe(['prefix' => 'mdi', 'lastModified' => 1]);
+
+    Cache::store('file')->clear();
+});

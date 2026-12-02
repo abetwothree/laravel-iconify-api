@@ -153,9 +153,11 @@ return [
     | some reason you would like to change this prefix, you can do so here.
     |
     | The format of Iconify API cache keys is:
-    | {cache-prefix}:{icon-set-prefix}:icon:{shape-version}:{icon-name} for icons, and
-    | {cache-prefix}:{icon-set-prefix}:meta:{info|summary} for icon set
-    | metadata. While `reject_unsafe_bodies` is on, {shape-version} is `2s`.
+    | {cache-prefix}:{icon-set-prefix}:{token}:icon:{shape-version}:{icon-name} for
+    | icons, and {cache-prefix}:{icon-set-prefix}:{token}:meta:{info|summary} for
+    | icon set metadata. The token is derived from the set's source and installed
+    | version, so an update never serves an old entry. While `reject_unsafe_bodies`
+    | is on, {shape-version} is `2s`.
     |
     */
 
@@ -163,19 +165,21 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Cached miss lifetime
+    | Cached lifetimes
     |--------------------------------------------------------------------------
-    | How many seconds a "this icon does not exist" result stays cached. A found
-    | icon never expires — it cannot change while the installed version of the icon
-    | set stays the same — but a miss can be minted for any name a caller invents, so
-    | it is kept only briefly. Set this to 0 to stop caching misses entirely.
+    | `found_cache_ttl` is how many seconds a found icon, icon set info and icon
+    | set summary stay cached. Cache keys follow the installed version of the set,
+    | so `npm update` or a move between sources never serves a stale entry and no
+    | `cache:clear` is needed. The TTL only lets entries of old versions age out.
+    | Set it to null to keep entries forever, or 0 to stop caching them.
     |
-    | Nothing keys off the icon set file, so upgrading an icon package does not
-    | invalidate anything. Run `php artisan cache:clear` after `npm update
-    | @iconify/json` or after upgrading an `@iconify-json/*` package, or a redrawn
-    | icon keeps serving its old body.
+    | `not_found_cache_ttl` is how many seconds a "this icon does not exist" result
+    | stays cached. A miss can be minted for any name a caller invents, so it is
+    | kept only briefly. Set this to 0 to stop caching misses entirely.
     |
     */
+
+    'found_cache_ttl' => 2592000,
 
     'not_found_cache_ttl' => 300,
 

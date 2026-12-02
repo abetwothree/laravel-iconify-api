@@ -434,11 +434,13 @@ php artisan view:clear
 
 This package caches icon data through Laravel's cache as icons are requested, so only the icons your application uses get stored. Set `cache_store` in `config/iconify-api.php` to pick a store, or leave it unset to use your default.
 
-Found icons never expire, since an icon cannot change while the installed icon set stays the same. Nothing watches the icon set files, so run `php artisan cache:clear` after `npm update @iconify/json`, after upgrading an `@iconify-json/*` package, or after upgrading this package. Skip it and a redrawn icon keeps serving its old body.
+Cache keys follow the installed icon set. Each key carries a short token derived from the set's source and version, so `npm update`, a Composer update, or a move from npm to Composer reads fresh entries and a redrawn icon never serves its old body. You do not need `php artisan cache:clear` after updating an icon set. For a set read from a `path` source, which has no package version, the token follows the set file's modification time.
+
+Found icons, icon set info and icon set summaries expire after 30 days (`2592000` seconds), which lets entries of old versions age out. Change that with `found_cache_ttl`, set it to `null` to keep them forever, or set it to `0` to skip caching them.
 
 Misses expire after 300 seconds, since any name a caller invents produces one. Change that with `not_found_cache_ttl`, or set it to `0` to skip caching misses. The API routes also cap how many icons one request may ask for with `max_icons_per_request` (200 by default, `0` for no limit); anything over the cap gets a `400`.
 
-Cache keys look like `{cache_key_prefix}:{icon-set-prefix}:icon:{shape-version}:{icon-name}`, with `meta:` in place of `icon:` for icon set metadata. While `reject_unsafe_bodies` is on, `{shape-version}` is `2s` instead of `2`. A name that a cache key cannot hold, one carrying a space or running past 128 bytes, is replaced by a SHA-256 hash. No published icon set has such a name.
+Cache keys look like `{cache_key_prefix}:{icon-set-prefix}:{token}:icon:{shape-version}:{icon-name}`, with `meta:info` or `meta:summary` in place of `icon:{shape-version}:{icon-name}` for icon set metadata. While `reject_unsafe_bodies` is on, `{shape-version}` is `2s` instead of `2`. A name that a cache key cannot hold, one carrying a space or running past 128 bytes, is replaced by a SHA-256 hash. No published icon set has such a name.
 
 ## Missing Features
 
@@ -509,6 +511,14 @@ The `TIconSetInfo` PHPStan type now marks every key but `prefix` optional, becau
 ### Prefixes holding path or key separators are rejected
 
 A prefix that is empty, or holds `/`, `\`, `:`, `..` or a control character, is now treated as a set that does not exist: the API answers `404`, and `icon()` throws `IconSetNotFoundException`. Such a prefix could point outside an icon set folder. No published Iconify set uses one. See [Prefix rules](#prefix-rules).
+
+### Cache keys changed
+
+Every cache key now carries the icon set's token, so v1 entries are never read again and linger until the cache evicts them. Run `php artisan cache:clear` once after upgrading, because v1 entries have no TTL. After that, updating an icon set needs no cache clearing.
+
+### Cached icons now expire after 30 days
+
+Found icons, icon set info and icon set summaries used to be cached forever. They now expire after `found_cache_ttl` seconds, `2592000` (30 days) by default. Set `found_cache_ttl` to `null` for the old behaviour. `CacheRepository` methods now take an `AbeTwoThree\LaravelIconifyApi\IconSets\IconSet` where they took a prefix string, and the cached finders take an `IconSetResolver` as their last constructor argument.
 
 ## Upgrading to 1.6
 

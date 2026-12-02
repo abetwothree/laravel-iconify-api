@@ -2,7 +2,16 @@
 
 declare(strict_types=1);
 
+use AbeTwoThree\LaravelIconifyApi\IconSets\Contracts\IconSetResolver as IconSetResolverContract;
 use Illuminate\Support\Facades\Cache;
+
+/**
+ * The cache token of the installed set, as the cached finders derive it.
+ */
+function tokenFor(string $prefix): string
+{
+    return app(IconSetResolverContract::class)->resolve($prefix)->cacheToken();
+}
 
 beforeEach(function () {
     config()->set('cache.default', 'array');
@@ -68,16 +77,16 @@ it('looks up icon names that upstream matchIconName would not accept', function 
 
     // A name a cache key can hold is written verbatim; one carrying the key separator
     // or a path separator is replaced by a hash of the whole name.
-    expect($keys)->toContain('iconify-icons:bytesize:icon:2:activity')
-        ->and($keys)->toContain('iconify-icons:bytesize:icon:2:UPPER')
-        ->and($keys)->toContain('iconify-icons:bytesize:icon:2:h:'.hash('sha256', 'info:summary:2'))
-        ->and($keys)->toContain('iconify-icons:bytesize:icon:2:h:'.hash('sha256', '../../etc/passwd'))
-        ->and($keys)->not->toContain('iconify-icons:bytesize:icon:2:info:summary:2')
-        ->and($keys)->not->toContain('iconify-icons:bytesize:icon:2:../../etc/passwd');
+    expect($keys)->toContain('iconify-icons:bytesize:'.tokenFor('bytesize').':icon:2:activity')
+        ->and($keys)->toContain('iconify-icons:bytesize:'.tokenFor('bytesize').':icon:2:UPPER')
+        ->and($keys)->toContain('iconify-icons:bytesize:'.tokenFor('bytesize').':icon:2:h:'.hash('sha256', 'info:summary:2'))
+        ->and($keys)->toContain('iconify-icons:bytesize:'.tokenFor('bytesize').':icon:2:h:'.hash('sha256', '../../etc/passwd'))
+        ->and($keys)->not->toContain('iconify-icons:bytesize:'.tokenFor('bytesize').':icon:2:info:summary:2')
+        ->and($keys)->not->toContain('iconify-icons:bytesize:'.tokenFor('bytesize').':icon:2:../../etc/passwd');
 
     // And the icon set metadata this request also cached is untouched by any of them.
     // The set's file path is never cached, so a deploy into a new release folder is read at once.
-    expect(Cache::store('array')->get('iconify-icons:bytesize:meta:summary'))
+    expect(Cache::store('array')->get('iconify-icons:bytesize:'.tokenFor('bytesize').':meta:summary'))
         ->toHaveKey('prefix')
         ->and($keys)->not->toContain('iconify-icons:bytesize:meta:file:icons');
 });
@@ -111,8 +120,8 @@ it('keeps the icon set metadata intact for names that spell a metadata key', fun
 
     expect($collections->json('codicon.name'))->toBe('Codicons');
 
-    expect(Cache::store('array')->get('iconify-icons:codicon:meta:info'))->toHaveKey('name')
-        ->and(Cache::store('array')->get('iconify-icons:codicon:meta:summary'))->toHaveKey('prefix')
+    expect(Cache::store('array')->get('iconify-icons:codicon:'.tokenFor('codicon').':meta:info'))->toHaveKey('name')
+        ->and(Cache::store('array')->get('iconify-icons:codicon:'.tokenFor('codicon').':meta:summary'))->toHaveKey('prefix')
         ->and(cachedKeys())->not->toContain('iconify-icons:codicon:meta:file:icons')
         ->and(cachedKeys())->not->toContain('iconify-icons:codicon:meta:file:info');
 });
@@ -145,12 +154,12 @@ it('does not leave permanent cache entries behind for names that do not exist', 
     ]))->assertStatus(200);
 
     $before = cachedKeys();
-    expect($before)->toContain('iconify-icons:bytesize:icon:2:junk-0');
+    expect($before)->toContain('iconify-icons:bytesize:'.tokenFor('bytesize').':icon:2:junk-0');
 
     test()->travel(301)->seconds();
 
     foreach ($names as $name) {
-        expect(Cache::store('array')->get("iconify-icons:bytesize:icon:2:{$name}"))->toBeNull();
+        expect(Cache::store('array')->get('iconify-icons:bytesize:'.tokenFor('bytesize').":icon:2:{$name}"))->toBeNull();
     }
 });
 
@@ -160,8 +169,8 @@ it('never writes a cache key that another key builder could address', function (
 
     $keys = cachedKeys();
 
-    expect($keys)->toContain('iconify-icons:codicon:icon:2:info')
-        ->and($keys)->toContain('iconify-icons:codicon:meta:info')
-        ->and($keys)->toContain('iconify-icons:codicon:meta:summary')
+    expect($keys)->toContain('iconify-icons:codicon:'.tokenFor('codicon').':icon:2:info')
+        ->and($keys)->toContain('iconify-icons:codicon:'.tokenFor('codicon').':meta:info')
+        ->and($keys)->toContain('iconify-icons:codicon:'.tokenFor('codicon').':meta:summary')
         ->and($keys)->not->toContain('iconify-icons:codicon:meta:file:icons');
 });

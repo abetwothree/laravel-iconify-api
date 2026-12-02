@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace AbeTwoThree\LaravelIconifyApi\Cache\Concerns;
 
 use AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconSetInfoFinder as IconSetInfoFinderContract;
+use AbeTwoThree\LaravelIconifyApi\IconSets\IconSet;
 use Illuminate\Support\Facades\Cache;
 
 /**
@@ -15,10 +16,10 @@ trait CacheIconSetInfo
     /**
      * @return TIconSetInfo|null
      */
-    public function getIconSetInfo(string $prefix): ?array
+    public function getIconSetInfo(IconSet $set): ?array
     {
         /** @var TIconSetInfo|null $data */
-        $data = Cache::store($this->store)->get($this->iconSetInfoKey($prefix));
+        $data = Cache::store($this->store)->get($this->iconSetInfoKey($set));
 
         if (! is_array($data)) {
             return null;
@@ -30,17 +31,17 @@ trait CacheIconSetInfo
     /**
      * @param  TIconSetInfo  $iconSetInfo
      */
-    public function setIconSetInfo(string $prefix, $iconSetInfo): void
+    public function setIconSetInfo(IconSet $set, array $iconSetInfo): void
     {
-        Cache::store($this->store)->put($this->iconSetInfoKey($prefix), $iconSetInfo);
+        $this->putFound($this->iconSetInfoKey($set), $iconSetInfo);
     }
 
     /**
      * Icon set metadata lives under a `meta:` segment that no icon name can address.
      * See CachesIcons::iconKey().
      */
-    protected function iconSetInfoKey(string $prefix): string
+    protected function iconSetInfoKey(IconSet $set): string
     {
-        return "{$this->cachePrefix}:{$prefix}:meta:info";
+        return "{$this->cachePrefix}:{$set->prefix}:{$set->cacheToken()}:meta:info";
     }
 }

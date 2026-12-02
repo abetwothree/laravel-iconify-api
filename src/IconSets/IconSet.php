@@ -21,4 +21,15 @@ readonly class IconSet
         public string $source,
         public string $version,
     ) {}
+
+    /**
+     * A short token for cache keys that changes whenever the installed set does.
+     *
+     * Hashing the source with the version means an upgrade, or a move between sources at the
+     * same version, reads a fresh entry instead of a stale one.
+     */
+    public function cacheToken(): string
+    {
+        return substr(hash('sha256', $this->source."\0".$this->version), 0, 16);
+    }
 }

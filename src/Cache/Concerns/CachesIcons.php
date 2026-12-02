@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace AbeTwoThree\LaravelIconifyApi\Cache\Concerns;
 
 use AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconFinder as IconFinderContract;
+use AbeTwoThree\LaravelIconifyApi\IconSets\IconSet;
 use Illuminate\Support\Facades\Cache;
 
 /**
@@ -34,7 +35,7 @@ trait CachesIcons
      * @param  array<int,string>  $icons
      * @return array{found: array<string, TIconData>, not_found: array<int, string>}
      */
-    public function getIcons(string $prefix, array $icons): array
+    public function getIcons(IconSet $set, array $icons): array
     {
         $cacheResponse = [
             'found' => [],
@@ -42,7 +43,7 @@ trait CachesIcons
         ];
 
         foreach ($icons as $icon) {
-            $cachedIcon = Cache::store($this->store)->get($this->iconKey($prefix, $icon));
+            $cachedIcon = Cache::store($this->store)->get($this->iconKey($set, $icon));
 
             // The shape version lives in the key, so anything found here is current.
             // `defaults` is optional by contract and must not be read as staleness.
@@ -60,10 +61,9 @@ trait CachesIcons
     /**
      * Cache one icon entry.
      *
-     * A hit is immutable for as long as the *installed version* of the icon set is, so
-     * it is stored without a TTL. Nothing keys off the set file's mtime or version, so
-     * upgrading an icon package leaves the old bodies cached until `php artisan
-     * cache:clear`.
+     * A hit is immutable for as long as the *installed version* of the icon set is. The key
+     * carries the set's token, so an upgrade or a change of source reads a fresh entry and
+     * the old one ages out after `found_cache_ttl`.
      *
      * A miss expires: `IconFinder::find()` returns an entry for every requested name,
      * so a request can mint one per name it invents and nothing here calls `forget()`.
@@ -71,9 +71,9 @@ trait CachesIcons
      *
      * @param  TIconData  $iconData
      */
-    public function setIcon(string $prefix, string $icon, array $iconData): void
+    public function setIcon(IconSet $set, string $icon, array $iconData): void
     {
-        $key = $this->iconKey($prefix, $icon);
+        $key = $this->iconKey($set, $icon);
 
         if (($iconData['not_found'] ?? []) !== []) {
             if ($this->notFoundTtl > 0) {
@@ -83,19 +83,20 @@ trait CachesIcons
             return;
         }
 
-        Cache::store($this->store)->put($key, $iconData);
+        $this->putFound($key, $iconData);
     }
 
     /**
      * Builds an icon's cache key. The literal `icon:` segment stops a name like `info` hitting a metadata key.
      *
-     * The shape version retires stale entries, and `2s` keeps entries cached under `reject_unsafe_bodies` apart.
+     * The set token retires entries of another version or source, the shape version retires
+     * older entry shapes, and `2s` keeps entries cached under `reject_unsafe_bodies` apart.
      */
-    protected function iconKey(string $prefix, string $icon): string
+    protected function iconKey(IconSet $set, string $icon): string
     {
         $shapeVersion = $this->rejectUnsafeBodies ? '2s' : '2';
 
-        return "{$this->cachePrefix}:{$prefix}:icon:{$shapeVersion}:".$this->iconKeySegment($icon);
+        return "{$this->cachePrefix}:{$set->prefix}:{$set->cacheToken()}:icon:{$shapeVersion}:".$this->iconKeySegment($icon);
     }
 
     /**

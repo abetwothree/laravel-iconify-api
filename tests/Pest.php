@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use AbeTwoThree\LaravelIconifyApi\IconSets\IconSet;
+use AbeTwoThree\LaravelIconifyApi\IconSets\IconSetLayout;
 use AbeTwoThree\LaravelIconifyApi\Tests\TestCase;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Artisan;
@@ -15,6 +17,14 @@ uses(TestCase::class)->afterEach(fn () => removeTemporaryDirectories())->in(__DI
 function nodeModulesPath(): string
 {
     return dirname(__DIR__).'/node_modules';
+}
+
+/**
+ * Builds an IconSet value for cache tests that never read its files, so both point at `/dev/null`.
+ */
+function fakeIconSet(string $prefix = 'mdi', string $version = '1.0.0', string $source = 'npm-icon-sets'): IconSet
+{
+    return new IconSet($prefix, IconSetLayout::Split, '/dev/null', '/dev/null', $source, $version);
 }
 
 /**
