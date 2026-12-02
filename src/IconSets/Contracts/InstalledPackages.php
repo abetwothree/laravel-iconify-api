@@ -17,6 +17,11 @@ interface InstalledPackages
     public function version(string $package): ?string;
 
     /**
+     * Gives the pretty version alone, or null when the package is not installed.
+     */
+    public function prettyVersion(string $package): ?string;
+
+    /**
      * Lists the installed packages of a Composer package type, sorted and without duplicates.
      *
      * @return list<string>

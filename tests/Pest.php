@@ -17,6 +17,18 @@ function nodeModulesPath(): string
 }
 
 /**
+ * Replaces the configured icon set sources and drops the v1 `icons_location` shim and any resolved sets.
+ *
+ * @param  list<array<string, mixed>|string>  $sources
+ */
+function useIconSources(array $sources): void
+{
+    config()->set('iconify-api.sources', $sources);
+    config()->set('iconify-api.icons_location', null);
+    app()->forgetScopedInstances();
+}
+
+/**
  * Normalises directory separators so path assertions pass on Windows too.
  */
 function normalisePath(string $path): string

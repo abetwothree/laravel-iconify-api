@@ -19,8 +19,15 @@ use AbeTwoThree\LaravelIconifyApi\Icons\IconSetsFileFinder;
 use AbeTwoThree\LaravelIconifyApi\Icons\IconSetsFileFinderCached;
 use AbeTwoThree\LaravelIconifyApi\Icons\Support\IconifySvgBuilder;
 use AbeTwoThree\LaravelIconifyApi\Icons\Support\SvgIdReplacer;
+use AbeTwoThree\LaravelIconifyApi\IconSets\ComposerInstalledPackages;
+use AbeTwoThree\LaravelIconifyApi\IconSets\Contracts\IconSetResolver as IconSetResolverContract;
+use AbeTwoThree\LaravelIconifyApi\IconSets\Contracts\InstalledPackages as InstalledPackagesContract;
+use AbeTwoThree\LaravelIconifyApi\IconSets\IconSetResolver;
+use AbeTwoThree\LaravelIconifyApi\IconSets\IconSetSourceFactory;
 use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Foundation\Console\AboutCommand;
 use Illuminate\Support\Facades\Blade;
+use InvalidArgumentException;
 use RuntimeException;
 use Spatie\LaravelPackageTools\Commands\InstallCommand;
 use Spatie\LaravelPackageTools\Package;
@@ -66,9 +73,16 @@ class LaravelIconifyApiServiceProvider extends PackageServiceProvider
         $this->registerServicesBindings();
     }
 
+    /**
+     * Run the boot-time checks and registrations that need the finished container.
+     */
     public function packageBooted(): void
     {
         $this->checkRemovedHelperConfig();
+
+        if ($this->app->runningInConsole()) {
+            $this->registerAboutCommand();
+        }
 
         $this->registerBladeDirective();
 
@@ -126,8 +140,49 @@ class LaravelIconifyApiServiceProvider extends PackageServiceProvider
         });
     }
 
+    /**
+     * Add an Iconify section to `php artisan about`.
+     *
+     * The closure defers reading sources until `about` runs, so a broken config is reported, not thrown.
+     */
+    protected function registerAboutCommand(): void
+    {
+        AboutCommand::add('Iconify', fn (): array => [
+            'Version' => $this->app->make(InstalledPackagesContract::class)
+                ->prettyVersion('abetwothree/laravel-iconify-api') ?? 'unknown',
+            'Cache store' => LaravelIconifyApi::cacheStore(),
+            'Sources' => $this->describeSources(),
+        ]);
+    }
+
+    /**
+     * Lists each configured source with how many prefixes it holds, or the config error.
+     */
+    protected function describeSources(): string
+    {
+        try {
+            $sources = $this->app->make(IconSetSourceFactory::class)->make();
+        } catch (InvalidArgumentException $exception) {
+            return $exception->getMessage();
+        }
+
+        $entries = array_values(config()->array('iconify-api.sources'));
+        $described = [];
+
+        foreach ($sources as $index => $source) {
+            $entry = $entries[$index] ?? null;
+            $name = is_array($entry) && is_string($entry['source'] ?? null) ? $entry['source'] : $source::class;
+            $described[] = $name.': '.count($source->prefixes());
+        }
+
+        return implode(', ', $described);
+    }
+
     protected function registerServicesBindings(): void
     {
+        $this->app->bind(InstalledPackagesContract::class, ComposerInstalledPackages::class);
+        $this->app->scoped(IconSetResolverContract::class, IconSetResolver::class);
+
         // Iconify keeps its id counter for the lifetime of the page (packages/utils/src/svg/id.ts:23).
         // scoped() gives SvgIdReplacer one counter per request, so a long-lived Octane worker
         // does not carry it into the next page.

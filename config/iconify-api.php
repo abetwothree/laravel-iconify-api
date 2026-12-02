@@ -63,6 +63,31 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Icon Set Sources
+    |--------------------------------------------------------------------------
+    | Where icon sets are loaded from, tried in order: the first source that
+    | holds a prefix wins. The built-in sources are `npm-icon-sets`
+    | (`@iconify-json/*`), `npm-collection` (`@iconify/json`),
+    | `composer-icon-sets` (packages of type `iconify-set`),
+    | `composer-collection` (`iconify/json`) and `path` (a plain folder).
+    | A custom source is a class implementing `IconSetSource`; it receives its
+    | whole entry as the `$options` constructor argument.
+    |
+    | While `icons_location` is a non-empty string it replaces the npm paths.
+    |
+    */
+
+    'sources' => [
+        ['source' => 'npm-icon-sets', 'path' => base_path('node_modules')],
+        ['source' => 'npm-collection', 'path' => base_path('node_modules')],
+        ['source' => 'composer-icon-sets'],
+        ['source' => 'composer-collection'],
+        // ['source' => 'path', 'path' => resource_path('icons')],
+        // ['source' => App\Icons\MyIconSetSource::class],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Reject Unsafe Icon Bodies
     |--------------------------------------------------------------------------
     | When true, an icon whose body fails `IconBody::isSafe()` is reported as not

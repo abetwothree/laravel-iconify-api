@@ -32,6 +32,14 @@ class FakeInstalledPackages implements InstalledPackages
     }
 
     /**
+     * Gives the configured version, or null for an unknown package.
+     */
+    public function prettyVersion(string $package): ?string
+    {
+        return $this->packages[$package]['version'] ?? null;
+    }
+
+    /**
      * Lists the fake packages of one type, sorted and without duplicates.
      *
      * @return list<string>

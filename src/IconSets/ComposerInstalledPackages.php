@@ -50,6 +50,14 @@ class ComposerInstalledPackages implements InstalledPackages
     }
 
     /**
+     * Gives the pretty version alone, or null when the package is not installed.
+     */
+    public function prettyVersion(string $package): ?string
+    {
+        return InstalledVersions::isInstalled($package) ? InstalledVersions::getPrettyVersion($package) : null;
+    }
+
+    /**
      * Lists the installed package names of one type, each once and sorted.
      *
      * @return list<string>

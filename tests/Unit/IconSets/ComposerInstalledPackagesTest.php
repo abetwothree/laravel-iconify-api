@@ -27,4 +27,11 @@ it('returns null for a package that is not installed', function () {
         ->and((new ComposerInstalledPackages)->version('acme/not-installed'))->toBeNull();
 });
 
+it('gives the pretty version alone, or null for a missing package', function () {
+    $packages = new ComposerInstalledPackages;
+
+    expect($packages->prettyVersion('iconify-set/heroicons'))->toBe((string) InstalledVersions::getPrettyVersion('iconify-set/heroicons'))
+        ->and($packages->prettyVersion('acme/not-installed'))->toBeNull();
+});
+
 it('lists nothing for a type no package has', fn () => expect((new ComposerInstalledPackages)->packagesOfType('acme-no-such-type'))->toBe([]));

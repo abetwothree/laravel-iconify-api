@@ -6,6 +6,7 @@ namespace AbeTwoThree\LaravelIconifyApi\IconSets\Sources\Concerns;
 
 use AbeTwoThree\LaravelIconifyApi\IconSets\IconSet;
 use AbeTwoThree\LaravelIconifyApi\IconSets\IconSetLayout;
+use AbeTwoThree\LaravelIconifyApi\IconSets\IconSetResolver;
 use Symfony\Component\Finder\Finder;
 
 /**
@@ -51,10 +52,7 @@ trait ReadsIconSetFolders
      */
     protected function isSafePrefix(string $prefix): bool
     {
-        return $prefix !== ''
-            && $prefix !== '.'
-            && ! str_contains($prefix, '..')
-            && preg_match('/[\/\\\\:\x00-\x1F\x7F]/', $prefix) !== 1;
+        return IconSetResolver::isSafePrefix($prefix);
     }
 
     /**

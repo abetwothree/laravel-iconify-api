@@ -27,6 +27,12 @@ class TestCase extends Orchestra
         config()->set('database.default', 'testing');
         config()->set('app.key', 'base64:yTtQNlEOB1IqYydLG9Z5pKRSxhZffdOxT1iuZIJi+eM=');
         config()->set('iconify-api.icons_location', __DIR__.'/../node_modules');
+        config()->set('iconify-api.sources', [
+            ['source' => 'npm-icon-sets', 'path' => __DIR__.'/../node_modules'],
+            ['source' => 'npm-collection', 'path' => __DIR__.'/../node_modules'],
+            ['source' => 'composer-icon-sets'],
+            ['source' => 'composer-collection'],
+        ]);
         config()->set('cache.default', 'file');
 
         /*
