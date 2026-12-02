@@ -40,13 +40,15 @@ trait ReadsIconSetFolders
     }
 
     /**
-     * Versions files by the latest modified time among them, so editing any of them busts caches keyed on the version.
+     * Versions files by the modified time of each, so editing any of them busts caches keyed on the version.
+     *
+     * Every time is kept, not only the latest: a file restored with an older timestamp still changes the version.
      */
     protected function modifiedTimeVersion(string $file, string ...$others): string
     {
         $times = array_map(static fn (string $path): int => @filemtime($path) ?: 0, [$file, ...$others]);
 
-        return 'mtime:'.max($times);
+        return 'mtime:'.implode('-', $times);
     }
 
     /**
@@ -58,7 +60,7 @@ trait ReadsIconSetFolders
     }
 
     /**
-     * Lists the basenames of the `*.json` files directly in a directory.
+     * Lists the basenames of the `*.json` files directly in a directory, dot files included since `find()` accepts them.
      *
      * @return list<string>
      */
@@ -70,7 +72,7 @@ trait ReadsIconSetFolders
 
         $prefixes = [];
 
-        foreach (Finder::create()->files()->name('*.json')->depth(0)->in($directory) as $file) {
+        foreach (Finder::create()->files()->ignoreDotFiles(false)->name(['*.json', '.*.json'])->depth(0)->in($directory) as $file) {
             $prefixes[] = $file->getBasename('.json');
         }
 
@@ -78,7 +80,7 @@ trait ReadsIconSetFolders
     }
 
     /**
-     * Lists the folders directly in a directory that hold an `icons.json`.
+     * Lists the folders directly in a directory that hold an `icons.json`, dot folders included since `find()` accepts them.
      *
      * @return list<string>
      */
@@ -90,7 +92,7 @@ trait ReadsIconSetFolders
 
         $prefixes = [];
 
-        foreach (Finder::create()->directories()->depth(0)->in($directory) as $folder) {
+        foreach (Finder::create()->directories()->ignoreDotFiles(false)->depth(0)->in($directory) as $folder) {
             if (is_file($folder->getPathname().'/icons.json')) {
                 $prefixes[] = $folder->getFilename();
             }

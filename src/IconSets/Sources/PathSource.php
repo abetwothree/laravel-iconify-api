@@ -29,10 +29,11 @@ class PathSource implements IconSetSource
         }
 
         $folder = $this->path.'/'.$prefix;
+        $file = $this->path.'/'.$prefix.'.json';
 
-        // Editing info.json alone must bust cached info, so the version follows the later of the two files.
-        return $this->splitSet($folder, $prefix, self::NAME, version: $this->modifiedTimeVersion($folder.'/icons.json', $folder.'/info.json'))
-            ?? $this->combinedSet($this->path.'/'.$prefix.'.json', $prefix, self::NAME);
+        // Editing info.json alone must bust cached info, so the version follows both files.
+        return $this->splitSet($folder, $prefix, self::NAME, version: $this->locatedVersion($folder.'/icons.json', $folder.'/info.json'))
+            ?? $this->combinedSet($file, $prefix, self::NAME, version: $this->locatedVersion($file));
     }
 
     /**
@@ -46,5 +47,17 @@ class PathSource implements IconSetSource
             ...$this->splitSetPrefixes($this->path),
             ...$this->jsonFilePrefixes($this->path),
         ]);
+    }
+
+    /**
+     * Versions a set by its files' modified times and by where its icons file is.
+     *
+     * Every path source shares one source name, so without the location two folders, or a folder and a file,
+     * serving one prefix at the same modified times would share cache entries. Package sources leave the
+     * location out on purpose: a deploy into a fresh release folder must not empty their caches.
+     */
+    protected function locatedVersion(string $iconsFile, string ...$others): string
+    {
+        return $this->modifiedTimeVersion($iconsFile, ...$others).'@'.$iconsFile;
     }
 }

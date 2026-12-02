@@ -449,7 +449,7 @@ php artisan view:clear
 
 This package caches icon data through Laravel's cache as icons are requested, so only the icons your application uses get stored. Set `cache_store` in `config/iconify-api.php` to pick a store, or leave it unset to use your default.
 
-Cache keys follow the installed icon set. Each key carries a short token derived from the set's source and version, so `npm update`, a Composer update, or a move from npm to Composer reads fresh entries and a redrawn icon never serves its old body. You do not need `php artisan cache:clear` after updating an icon set. For a set read from a `path` source, which has no package version, the token follows the latest modification time of the set's `icons.json` and `info.json` (or of the single `{prefix}.json` file) to the second, so two redraws within one second keep the same token.
+Cache keys follow the installed icon set. Each key carries a short token derived from the set's source and version, so `npm update`, a Composer update, or a move from npm to Composer reads fresh entries and a redrawn icon never serves its old body. You do not need `php artisan cache:clear` after updating an icon set. For a set read from a `path` source, which has no package version, the token follows the modification times of the set's `icons.json` and `info.json` (or of the single `{prefix}.json` file) and where that file is. Two folders that serve one prefix never share entries. The times count to the second, so two redraws within one second keep the same token.
 
 Found icons, icon set info and icon set summaries expire after 30 days (`2592000` seconds), which lets entries of old versions age out. Change that with `found_cache_ttl`, set it to `null` to keep them forever, or set it to `0` to skip caching them.
 

@@ -58,8 +58,8 @@ it('changes the version when the file is edited', function () {
     touch($root.'/legacy.json', 1700000100);
     clearstatcache();
 
-    expect($before)->toBe('mtime:1700000000')
-        ->and($source->find('legacy')?->version)->toBe('mtime:1700000100');
+    expect($before)->toBe('mtime:1700000000@'.$root.'/legacy.json')
+        ->and($source->find('legacy')?->version)->toBe('mtime:1700000100@'.$root.'/legacy.json');
 });
 
 it('lists split and combined sets once each', function () {
@@ -98,8 +98,8 @@ it('changes a split set version when only its info file is edited', function () 
     touch($root.'/brand/info.json', 1700000100);
     clearstatcache();
 
-    expect($before)->toBe('mtime:1700000000')
-        ->and($source->find('brand')?->version)->toBe('mtime:1700000100');
+    expect($before)->toBe('mtime:1700000000-1700000000@'.$root.'/brand/icons.json')
+        ->and($source->find('brand')?->version)->toBe('mtime:1700000000-1700000100@'.$root.'/brand/icons.json');
 });
 
 it('versions a split set by its icons file when it has no info file', function () {
@@ -108,5 +108,66 @@ it('versions a split set by its icons file when it has no info file', function (
     unlink($root.'/brand/info.json');
     touch($root.'/brand/icons.json', 1700000000);
 
-    expect((new PathSource($root))->find('brand')?->version)->toBe('mtime:1700000000');
+    expect((new PathSource($root))->find('brand')?->version)->toBe('mtime:1700000000-0@'.$root.'/brand/icons.json');
+});
+
+it('changes a split set version when its info file is edited to a time still older than its icons file', function () {
+    $root = temporaryDirectory();
+    writeSplitSet($root, 'brand');
+    touch($root.'/brand/icons.json', 1700000200);
+    touch($root.'/brand/info.json', 1700000000);
+    $source = new PathSource($root);
+    $before = $source->find('brand')?->version;
+
+    touch($root.'/brand/info.json', 1700000100);
+    clearstatcache();
+
+    expect($source->find('brand')?->version)->not->toBe($before);
+});
+
+it('keeps two folders that serve one prefix on separate cache tokens', function () {
+    $first = temporaryDirectory();
+    $second = temporaryDirectory();
+
+    foreach ([$first, $second] as $root) {
+        writeSplitSet($root, 'brand');
+        touch($root.'/brand/icons.json', 1700000000);
+        touch($root.'/brand/info.json', 1700000000);
+    }
+
+    expect((new PathSource($first))->find('brand')?->cacheToken())
+        ->not->toBe((new PathSource($second))->find('brand')?->cacheToken());
+});
+
+it('keeps a split folder and a combined file that serve one prefix on separate cache tokens', function () {
+    $root = temporaryDirectory();
+    writeSplitSet($root, 'brand');
+    writeCombinedSet($root, 'brand');
+    touch($root.'/brand/icons.json', 1700000000);
+    touch($root.'/brand/info.json', 1700000000);
+    touch($root.'/brand.json', 1700000000);
+    $source = new PathSource($root);
+    $split = $source->find('brand');
+
+    unlink($root.'/brand/icons.json');
+    unlink($root.'/brand/info.json');
+    rmdir($root.'/brand');
+    clearstatcache();
+    $combined = $source->find('brand');
+
+    expect($split?->layout)->toBe(IconSetLayout::Split)
+        ->and($combined?->layout)->toBe(IconSetLayout::Combined)
+        ->and($combined?->cacheToken())->not->toBe($split?->cacheToken());
+});
+
+it('lists sets whose names start with a dot', function () {
+    $root = temporaryDirectory();
+    writeSplitSet($root, '.brand');
+    writeCombinedSet($root, '.legacy');
+    writeSplitSet($root, 'plain');
+    $source = new PathSource($root);
+
+    expect($source->prefixes())->toBe(['.brand', '.legacy', 'plain'])
+        ->and($source->find('.brand')?->prefix)->toBe('.brand')
+        ->and($source->find('.legacy')?->prefix)->toBe('.legacy');
 });
