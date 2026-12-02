@@ -21,6 +21,18 @@ class IconSetSourceFactory
     protected const array NPM_SOURCES = [NpmIconSetsSource::NAME, NpmCollectionSource::NAME];
 
     /**
+     * Gives the v1 `icons_location` while it still replaces the npm source paths, else null.
+     *
+     * Only a non-empty string applies. The boot-time deprecation checks the same rule, so the two never disagree.
+     */
+    public static function legacyIconsLocation(): ?string
+    {
+        $location = config('iconify-api.icons_location');
+
+        return is_string($location) && $location !== '' ? $location : null;
+    }
+
+    /**
      * Builds one source per `iconify-api.sources` entry, in config order.
      *
      * @return list<IconSetSource>
@@ -71,9 +83,9 @@ class IconSetSourceFactory
      */
     protected function buildPathSource(string $name, string $path): IconSetSource
     {
-        $legacy = config('iconify-api.icons_location');
+        $legacy = self::legacyIconsLocation();
 
-        if (is_string($legacy) && $legacy !== '' && in_array($name, self::NPM_SOURCES, true)) {
+        if ($legacy !== null && in_array($name, self::NPM_SOURCES, true)) {
             $path = $legacy;
         }
 

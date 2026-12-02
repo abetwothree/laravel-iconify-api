@@ -40,29 +40,6 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Iconify Icons Sets Location
-    |--------------------------------------------------------------------------
-    | This package will lets you handle downloading the icon sets
-    | from NPM. In rare situations, you may want to change the location where
-    | icon sets are downloaded.
-    |
-    | By default, the package will find the icon sets in your `node_modules`
-    | directory at the root of your project but you're free to change this.
-    |
-    | Iconify allows you to install individual icon sets or all of them.
-    | This package will work with both scenarios. It will default to using the
-    | icons the individual icon set installs, otherwise it will use the icons
-    | from the full `@iconify/json` package.
-    |
-    | See this link for information on installing all the sets or specific sets:
-    | https://github.com/unplugin/unplugin-icons?tab=readme-ov-file#icons-data
-    |
-    */
-
-    'icons_location' => base_path('node_modules'),
-
-    /*
-    |--------------------------------------------------------------------------
     | Icon Set Sources
     |--------------------------------------------------------------------------
     | Where icon sets are loaded from, tried in order: the first source that
@@ -74,7 +51,8 @@ return [
     | `AbeTwoThree\LaravelIconifyApi\IconSets\Contracts\IconSetSource`; it receives its
     | whole entry as the `$options` constructor argument.
     |
-    | While `icons_location` is a non-empty string it replaces the npm paths.
+    | Upgrading from 1.x: a leftover `icons_location` still replaces the npm
+    | paths until 3.0, and raises a deprecation notice at boot.
     |
     */
 
@@ -176,7 +154,7 @@ return [
     |
     | The format of Iconify API cache keys is:
     | {cache-prefix}:{icon-set-prefix}:icon:{shape-version}:{icon-name} for icons, and
-    | {cache-prefix}:{icon-set-prefix}:meta:{info|summary|file:{type}} for icon set
+    | {cache-prefix}:{icon-set-prefix}:meta:{info|summary} for icon set
     | metadata. While `reject_unsafe_bodies` is on, {shape-version} is `2s`.
     |
     */

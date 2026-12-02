@@ -52,8 +52,8 @@ it('does not let a crafted icon name overwrite the icon set summary', function (
 });
 
 it('looks up icon names that upstream matchIconName would not accept', function () {
-    // A set reached through a custom `icons_location` may be hand-authored, so names
-    // are not filtered up front: every one goes through the finder like any other.
+    // A set from a `path` source may be hand-authored, so names are not filtered up
+    // front: every one goes through the finder like any other.
     $response = test()->get(route('iconify-api.set-json.show', [
         'set' => 'bytesize',
         'icons' => 'activity,info:summary:2,../../etc/passwd,UPPER',
@@ -76,17 +76,17 @@ it('looks up icon names that upstream matchIconName would not accept', function 
         ->and($keys)->not->toContain('iconify-icons:bytesize:icon:2:../../etc/passwd');
 
     // And the icon set metadata this request also cached is untouched by any of them.
+    // The set's file path is never cached, so a deploy into a new release folder is read at once.
     expect(Cache::store('array')->get('iconify-icons:bytesize:meta:summary'))
         ->toHaveKey('prefix')
-        ->and(Cache::store('array')->get('iconify-icons:bytesize:meta:file:icons'))
-        ->toBeString();
+        ->and($keys)->not->toContain('iconify-icons:bytesize:meta:file:icons');
 });
 
 it('keeps the icon set metadata intact for names that spell a metadata key', function () {
     // With no name filter in front of it, the key builder is the only thing standing
     // between these names and the metadata keys they are written to imitate. `info` is
     // the name the original bug used; the rest spell every metadata key this package
-    // writes, both `fileSetKey()` types included.
+    // writes, and the two file-path keys v1 wrote.
     $response = test()->get(route('iconify-api.set-json.show', [
         'set' => 'codicon',
         'icons' => 'info,meta:info,meta:summary,meta:file:icons,meta:file:info',
@@ -113,8 +113,8 @@ it('keeps the icon set metadata intact for names that spell a metadata key', fun
 
     expect(Cache::store('array')->get('iconify-icons:codicon:meta:info'))->toHaveKey('name')
         ->and(Cache::store('array')->get('iconify-icons:codicon:meta:summary'))->toHaveKey('prefix')
-        ->and(Cache::store('array')->get('iconify-icons:codicon:meta:file:icons'))->toBeString()
-        ->and(Cache::store('array')->get('iconify-icons:codicon:meta:file:info'))->toBeString();
+        ->and(cachedKeys())->not->toContain('iconify-icons:codicon:meta:file:icons')
+        ->and(cachedKeys())->not->toContain('iconify-icons:codicon:meta:file:info');
 });
 
 it('rejects a request that asks for more icons than the configured limit', function () {
@@ -163,5 +163,5 @@ it('never writes a cache key that another key builder could address', function (
     expect($keys)->toContain('iconify-icons:codicon:icon:2:info')
         ->and($keys)->toContain('iconify-icons:codicon:meta:info')
         ->and($keys)->toContain('iconify-icons:codicon:meta:summary')
-        ->and($keys)->toContain('iconify-icons:codicon:meta:file:icons');
+        ->and($keys)->not->toContain('iconify-icons:codicon:meta:file:icons');
 });

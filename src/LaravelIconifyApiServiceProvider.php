@@ -8,15 +8,12 @@ use AbeTwoThree\LaravelIconifyApi\Facades\LaravelIconifyApi;
 use AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconFinder as IconFinderContract;
 use AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconSetInfoFinder as IconSetInfoFinderContract;
 use AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconSetInfoSummaryFinder as IconSetInfoSummaryFinderContract;
-use AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconSetsFileFinder as IconSetsFileFinderContract;
 use AbeTwoThree\LaravelIconifyApi\Icons\IconFinder;
 use AbeTwoThree\LaravelIconifyApi\Icons\IconFinderCached;
 use AbeTwoThree\LaravelIconifyApi\Icons\IconSetInfoFinder;
 use AbeTwoThree\LaravelIconifyApi\Icons\IconSetInfoFinderCached;
 use AbeTwoThree\LaravelIconifyApi\Icons\IconSetInfoSummaryFinder;
 use AbeTwoThree\LaravelIconifyApi\Icons\IconSetInfoSummaryFinderCached;
-use AbeTwoThree\LaravelIconifyApi\Icons\IconSetsFileFinder;
-use AbeTwoThree\LaravelIconifyApi\Icons\IconSetsFileFinderCached;
 use AbeTwoThree\LaravelIconifyApi\Icons\Support\IconifySvgBuilder;
 use AbeTwoThree\LaravelIconifyApi\Icons\Support\SvgIdReplacer;
 use AbeTwoThree\LaravelIconifyApi\IconSets\ComposerInstalledPackages;
@@ -79,6 +76,7 @@ class LaravelIconifyApiServiceProvider extends PackageServiceProvider
     public function packageBooted(): void
     {
         $this->checkRemovedHelperConfig();
+        $this->checkRemovedIconsLocationConfig();
 
         if ($this->app->runningInConsole()) {
             $this->registerAboutCommand();
@@ -122,6 +120,25 @@ class LaravelIconifyApiServiceProvider extends PackageServiceProvider
             'The iconify-api.inline.helper config was removed in 1.6 and is ignored; icon() is always declared. '
             .'Remove inline.helper from config/iconify-api.php. '
             .'See https://github.com/abetwothree/laravel-iconify-api#upgrading-to-16',
+            E_USER_DEPRECATED
+        );
+    }
+
+    /**
+     * Raises a deprecation for a leftover iconify-api.icons_location. It was replaced by sources in 2.0,
+     * but until 3.0 it still sets the npm source paths, so a v1 config keeps working.
+     */
+    protected function checkRemovedIconsLocationConfig(): void
+    {
+        if (IconSetSourceFactory::legacyIconsLocation() === null) {
+            return;
+        }
+
+        trigger_error(
+            'The iconify-api.icons_location config was replaced by iconify-api.sources in 2.0. '
+            .'Its value is still used as the path of the npm sources until 3.0. '
+            .'Move it into iconify-api.sources and remove icons_location from config/iconify-api.php. '
+            .'See https://github.com/abetwothree/laravel-iconify-api#upgrading-to-20',
             E_USER_DEPRECATED
         );
     }
@@ -195,7 +212,6 @@ class LaravelIconifyApiServiceProvider extends PackageServiceProvider
 
         // The cache store is read when a finder is resolved, not captured at register
         // time, so a config change after boot still picks the right implementation.
-        $this->bindFinder(IconSetsFileFinderContract::class, IconSetsFileFinderCached::class, IconSetsFileFinder::class);
         $this->bindFinder(IconFinderContract::class, IconFinderCached::class, IconFinder::class);
         $this->bindFinder(IconSetInfoSummaryFinderContract::class, IconSetInfoSummaryFinderCached::class, IconSetInfoSummaryFinder::class);
         $this->bindFinder(IconSetInfoFinderContract::class, IconSetInfoFinderCached::class, IconSetInfoFinder::class);

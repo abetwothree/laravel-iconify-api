@@ -6,7 +6,7 @@ namespace AbeTwoThree\LaravelIconifyApi\Icons;
 
 use AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconFinder as IconFinderContract;
 use AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconSetInfoSummaryFinder as IconSetInfoSummaryFinderContract;
-use AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconSetsFileFinder as IconSetsFileFinderContract;
+use AbeTwoThree\LaravelIconifyApi\IconSets\Contracts\IconSetResolver as IconSetResolverContract;
 
 /**
  * @phpstan-import-type TIconSetData from IconFinderContract
@@ -25,14 +25,17 @@ class IconSetInfoSummaryFinder implements IconSetInfoSummaryFinderContract
      */
     protected const PROPS_TO_COPY = ['left', 'top', 'width', 'height', 'provider'];
 
+    /**
+     * Takes the resolver that locates each icon set's files.
+     */
     public function __construct(
-        protected IconSetsFileFinderContract $iconSetsFileFinder
+        protected IconSetResolverContract $resolver
     ) {}
 
     /** {@inheritDoc} */
     public function find(string $prefix): array
     {
-        $file = $this->iconSetsFileFinder->find($prefix);
+        $file = $this->resolver->resolve($prefix)->iconsFile;
 
         /** @var TIconSetData $content */
         $content = json_decode((string) file_get_contents($file), true);

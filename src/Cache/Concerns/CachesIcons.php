@@ -101,11 +101,11 @@ trait CachesIcons
     /**
      * The icon name as written, or a hash of it when a cache key cannot hold it.
      *
-     * Names are not validated on the way in: a hand-authored set reached through a
-     * custom `icons_location` may use one that Iconify's own `matchIconName` would
-     * reject, and a name that does not exist is simply a miss. Cache stores are less
-     * forgiving — memcached refuses a key holding a space or a control character and
-     * caps it at 250 bytes, and the `database` store keeps keys in a `varchar(255)`.
+     * Names are not validated on the way in: a hand-authored set from a `path` source
+     * may use one that Iconify's own `matchIconName` would reject, and a name that does
+     * not exist is simply a miss. Cache stores are less forgiving — memcached refuses a
+     * key holding a space or a control character and caps it at 250 bytes, and the
+     * `database` store keeps keys in a `varchar(255)`.
      *
      * The hash covers the whole name, never a prefix, so two names cannot land on one
      * key, and the branches cannot meet: the verbatim branch rules `:` out and the

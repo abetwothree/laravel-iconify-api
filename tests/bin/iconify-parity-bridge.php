@@ -2,11 +2,13 @@
 
 declare(strict_types=1);
 
-use AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconSetsFileFinder as IconSetsFileFinderContract;
 use AbeTwoThree\LaravelIconifyApi\Icons\IconFinder;
 use AbeTwoThree\LaravelIconifyApi\Icons\Support\IconDataResolver;
 use AbeTwoThree\LaravelIconifyApi\Icons\Support\IconifySvgBuilder;
 use AbeTwoThree\LaravelIconifyApi\Icons\Support\SvgIdReplacer;
+use AbeTwoThree\LaravelIconifyApi\IconSets\Contracts\IconSetResolver as IconSetResolverContract;
+use AbeTwoThree\LaravelIconifyApi\IconSets\IconSet;
+use AbeTwoThree\LaravelIconifyApi\IconSets\IconSetLayout;
 use Illuminate\Config\Repository;
 use Illuminate\Container\Container;
 
@@ -72,18 +74,24 @@ if ($mode === 'icon-data') {
 
     file_put_contents($tempFile, json_encode($iconSet, JSON_THROW_ON_ERROR));
 
-    $fileFinder = new class($tempFile) implements IconSetsFileFinderContract
-    {
-        public function __construct(private string $path) {}
+    $prefix = is_string($iconSet['prefix'] ?? null) ? $iconSet['prefix'] : 'test';
 
-        public function find(string $prefix, string $type = 'icons'): string
+    $resolver = new class($tempFile, $prefix) implements IconSetResolverContract
+    {
+        public function __construct(private string $path, private string $prefix) {}
+
+        public function resolve(string $prefix): IconSet
         {
-            return $this->path;
+            return new IconSet($prefix, IconSetLayout::Combined, $this->path, $this->path, 'parity', '0');
+        }
+
+        public function prefixes(): array
+        {
+            return [$this->prefix];
         }
     };
 
-    $prefix = is_string($iconSet['prefix'] ?? null) ? $iconSet['prefix'] : 'test';
-    $found = (new IconFinder($fileFinder))->find($prefix, [$name]);
+    $found = (new IconFinder($resolver))->find($prefix, [$name]);
 
     @unlink($tempFile);
 

@@ -8,6 +8,10 @@ use Illuminate\Support\Facades\Facade;
 
 /**
  * @method static string icon(string $name, array<string, mixed> $options = [])
+ * @method static list<string> prefixes()
+ * @method static string cacheStore()
+ * @method static string|null domain()
+ * @method static string path()
  *
  * @see \AbeTwoThree\LaravelIconifyApi\LaravelIconifyApi
  */

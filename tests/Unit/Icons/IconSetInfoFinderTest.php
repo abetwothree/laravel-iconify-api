@@ -2,52 +2,74 @@
 
 declare(strict_types=1);
 
-use AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconSetsFileFinder;
 use AbeTwoThree\LaravelIconifyApi\Icons\IconSetInfoFinder;
+use AbeTwoThree\LaravelIconifyApi\IconSets\IconSetNotFoundException;
 
-it('covers reading info from individual icon set files and injects missing prefix', function () {
-    $base = sys_get_temp_dir().'/iconify-info-single-'.uniqid('', true);
-    $dir = $base.'/@iconify-json/mdi';
-    mkdir($dir, 0777, true);
-    $file = $dir.'/info.json';
-
-    file_put_contents($file, json_encode([
+it('reads the whole info.json of a split set and adds the missing prefix', function () {
+    $root = temporaryDirectory();
+    writeSplitSet($root, 'brand');
+    file_put_contents($root.'/brand/info.json', json_encode([
         'name' => 'Test Set',
         'total' => 12,
     ], JSON_THROW_ON_ERROR));
+    useIconSources([['source' => 'path', 'path' => $root]]);
 
-    $finder = Mockery::mock(IconSetsFileFinder::class);
-    $finder->shouldReceive('find')->with('mdi', 'info')->once()->andReturn($file);
-
-    config()->set('iconify-api.icons_location', $base);
-
-    $infoFinder = new IconSetInfoFinder($finder);
-    $info = $infoFinder->find('mdi');
-
-    expect($info['prefix'])->toBe('mdi');
-    expect($info['name'])->toBe('Test Set');
+    expect(resolve(IconSetInfoFinder::class)->find('brand'))->toBe([
+        'name' => 'Test Set',
+        'total' => 12,
+        'prefix' => 'brand',
+    ]);
 });
 
-it('covers reading info section from full json set files', function () {
-    $dir = sys_get_temp_dir().'/iconify-info-full-'.uniqid('', true);
-    mkdir($dir, 0777, true);
-    $file = $dir.'/set.json';
-
-    file_put_contents($file, json_encode([
-        'prefix' => 'heroicons',
+it('reads the info key of a combined set', function () {
+    $root = temporaryDirectory();
+    file_put_contents($root.'/brand.json', json_encode([
+        'prefix' => 'brand',
         'info' => [
-            'name' => 'Heroicons',
+            'name' => 'Brand',
             'total' => 100,
         ],
+        'icons' => ['star' => ['body' => '<path/>']],
     ], JSON_THROW_ON_ERROR));
+    useIconSources([['source' => 'path', 'path' => $root]]);
 
-    $finder = Mockery::mock(IconSetsFileFinder::class);
-    $finder->shouldReceive('find')->with('heroicons', 'info')->once()->andReturn($file);
+    expect(resolve(IconSetInfoFinder::class)->find('brand'))->toBe([
+        'name' => 'Brand',
+        'total' => 100,
+        'prefix' => 'brand',
+    ]);
+});
 
-    config()->set('iconify-api.icons_location', sys_get_temp_dir().'/different-location');
+it('keeps the prefix a set names itself', function () {
+    $root = temporaryDirectory();
+    writeSplitSet($root, 'brand');
+    file_put_contents($root.'/brand/info.json', '{"prefix":"brand","name":"Brand"}');
+    useIconSources([['source' => 'path', 'path' => $root]]);
 
-    $infoFinder = new IconSetInfoFinder($finder);
-    $info = $infoFinder->find('heroicons');
+    expect(resolve(IconSetInfoFinder::class)->find('brand'))->toBe(['prefix' => 'brand', 'name' => 'Brand']);
+});
 
-    expect($info['name'])->toBe('Heroicons');
+it('reports only the prefix of a set that holds no info', function (Closure $write) {
+    $root = temporaryDirectory();
+    $write($root);
+    useIconSources([['source' => 'path', 'path' => $root]]);
+
+    expect(resolve(IconSetInfoFinder::class)->find('brand'))->toBe(['prefix' => 'brand']);
+})->with([
+    'split set without info.json' => function (string $root): void {
+        writeSplitSet($root, 'brand');
+        unlink($root.'/brand/info.json');
+    },
+    'combined set without an info key' => fn (string $root) => writeCombinedSet($root, 'brand'),
+    'split set whose info.json is not an object' => function (string $root): void {
+        writeSplitSet($root, 'brand');
+        file_put_contents($root.'/brand/info.json', '"just a string"');
+    },
+]);
+
+it('throws for a set no source holds', function () {
+    useIconSources([['source' => 'path', 'path' => temporaryDirectory()]]);
+
+    expect(fn () => resolve(IconSetInfoFinder::class)->find('brand'))
+        ->toThrow(IconSetNotFoundException::class, 'Could not find the icons file for the set: brand');
 });

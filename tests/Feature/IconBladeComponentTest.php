@@ -5,7 +5,6 @@ declare(strict_types=1);
 use AbeTwoThree\LaravelIconifyApi\Components\Icon;
 use AbeTwoThree\LaravelIconifyApi\LaravelIconifyApiServiceProvider;
 use Illuminate\Support\Facades\Blade;
-use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\View;
 use Illuminate\View\Component;
 
@@ -18,51 +17,17 @@ class ExistingIconComponent extends Component
 }
 
 /**
- * Tracks a temp directory for removal, or hands back and clears every tracked one when given none.
- *
- * @return array<int, string>
- */
-function trackedBladeProbeSetDirectories(?string $add = null): array
-{
-    static $directories = [];
-
-    if ($add !== null) {
-        $directories[] = $add;
-
-        return [];
-    }
-
-    $taken = $directories;
-    $directories = [];
-
-    return $taken;
-}
-
-afterEach(function () {
-    foreach (trackedBladeProbeSetDirectories() as $directory) {
-        File::deleteDirectory($directory);
-    }
-});
-
-/**
- * Points icons_location at a temp set whose one icon body holds a Blade echo, and returns the set's prefix.
+ * Installs a temp npm set whose one icon body holds a Blade echo as the only source, and returns the set's prefix.
  */
 function installBladeProbeSet(): string
 {
     // Letters only, so the prefix in the rendered class can never spell the marker's result.
     $prefix = 'blade-probe-'.strtr(bin2hex(random_bytes(4)), '0123456789', 'ghijklmnop');
-    $base = sys_get_temp_dir().'/iconify-api-blade-probe-'.uniqid('', true);
-    trackedBladeProbeSetDirectories($base);
-    mkdir("{$base}/@iconify-json/{$prefix}", 0777, true);
+    $base = temporaryDirectory();
 
-    file_put_contents("{$base}/@iconify-json/{$prefix}/icons.json", json_encode([
-        'prefix' => $prefix,
-        'lastModified' => 1,
-        'icons' => ['probe' => ['body' => '<text>{{ 7*191 }}</text>']],
-        'aliases' => [],
-    ], JSON_THROW_ON_ERROR));
+    writeSplitSet($base.'/@iconify-json', $prefix, ['probe' => ['body' => '<text>{{ 7*191 }}</text>']]);
 
-    config()->set('iconify-api.icons_location', $base);
+    useIconSources([['source' => 'npm-icon-sets', 'path' => $base]]);
 
     return $prefix;
 }

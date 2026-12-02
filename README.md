@@ -65,13 +65,24 @@ The `icons` parameter must be a single comma separated string. A request that se
 
 The `prefix` parameter on `/iconify/api/collection` is bound by the same rule: a missing prefix is a `404`, and a prefix sent as an array is a `400`.
 
+On the icon set and `/iconify/api/collection` routes, an icon set that no source holds is a `404`, and so is a prefix the package rejects (see [Prefix rules](#prefix-rules)):
+
+```json
+{"error": "Could not find the icons file for the set: not-a-set"}
+```
+
 ### How To Display Dynamic On-Demand Icons
 
 To display on-demand icons follow the instructions on the [Iconify](https://iconify.design/docs/icon-components/) on demand docs and use any of their component libraries in your Laravel Application.
 
-You also need icon set data to be available in your application. You'll need to install the icon set data using NPM. See more [info here](https://iconify.design/docs/icons/icon-data.html#sources).
+You also need icon set data installed in your application. Install it with npm or with Composer:
 
-It is recommended to install individual icon sets instead of the entire Iconify JSON set to keep your application lightweight. However, you can install the entire set if you wish and this package will work with either approach.
+| | One set | Every set |
+| --- | --- | --- |
+| npm | `npm install @iconify-json/{prefix}` | `npm install @iconify/json` |
+| Composer | `composer require iconify-set/{prefix}` | `composer require iconify/json` |
+
+For example, `npm install @iconify-json/heroicons` or `composer require iconify-set/heroicons` installs the Heroicons set. Single sets are recommended, because the full collection installs every Iconify set. The package works with any mix of the four. [Icon Set Sources](#icon-set-sources) explains where it looks and in what order. See Iconify's [icon data docs](https://iconify.design/docs/icons/icon-data.html#sources) for more about the packages.
 
 ### Content Security Policy
 
@@ -213,7 +224,7 @@ Every icon carries `class="iconify iconify--{provider} iconify--{prefix}"`, with
 
 Boolean options accept only `true`, `"true"` and integer `1`. Blade passes every attribute as a string, so `<x-icon inline />` and `h-flip="true"` work while `inline="1"` silently does nothing.
 
-A missing or malformed icon name renders an empty string, with no exception and no log entry.
+A missing or malformed icon name renders an empty string, with no exception and no log entry. An icon set that no source holds is different: `icon()`, `<x-icon>` and the facade throw an `AbeTwoThree\LaravelIconifyApi\IconSets\IconSetNotFoundException`, so a typo in a prefix fails loudly.
 
 ```blade
 <x-icon name="heroicons:clock" width="32" color="rebeccapurple" inline />
@@ -318,6 +329,87 @@ It checks every set, because the package cannot tell a custom set from an offici
 
 Turning it on or off takes effect at once, with no `cache:clear`. Each setting has its own cache keys, so the package never serves an icon it cached under the other setting.
 
+## Icon Set Sources
+
+The package looks for an icon set in an ordered list of sources and uses the first one that holds its prefix. The default order is:
+
+1. `npm-icon-sets`: single npm sets, `node_modules/@iconify-json/{prefix}`.
+2. `npm-collection`: the full npm collection, `node_modules/@iconify/json`.
+3. `composer-icon-sets`: Composer packages of type `iconify-set`, such as `iconify-set/{prefix}`.
+4. `composer-collection`: the full Composer collection, `iconify/json`.
+
+So a set installed through both npm and Composer is read from npm. `/iconify/api/collections` and `LaravelIconifyApi::prefixes()` list each prefix once, whichever sources hold it.
+
+To change the order, drop a source or add one, publish the config and edit `sources`:
+
+```php
+'sources' => [
+    ['source' => 'composer-icon-sets'],
+    ['source' => 'npm-icon-sets', 'path' => base_path('node_modules')],
+    ['source' => 'path', 'path' => resource_path('icons')],
+],
+```
+
+The npm sources need the `path` of the `node_modules` folder that holds the packages. A source may appear more than once, for example two `path` sources with different folders, and the earlier one wins.
+
+### Your own icon sets
+
+The `path` source reads a plain folder of icon sets in Iconify's [JSON format](https://iconify.design/docs/types/iconify-json.html). Each set is either a folder, `{prefix}/icons.json` with an optional `{prefix}/info.json`, or one `{prefix}.json` file that keeps its info under an `info` key. When a folder holds both forms of a prefix, the folder wins.
+
+### Custom sources
+
+To load sets from anywhere else, write a class that implements `AbeTwoThree\LaravelIconifyApi\IconSets\Contracts\IconSetSource` and put its class name in `source`. The container builds the class and passes the whole config entry to its constructor as `$options`, so the entry can carry your own keys:
+
+```php
+'sources' => [
+    ['source' => App\Icons\BrandIconSource::class, 'file' => resource_path('brand.json')],
+    ['source' => 'npm-icon-sets', 'path' => base_path('node_modules')],
+],
+```
+
+```php
+namespace App\Icons;
+
+use AbeTwoThree\LaravelIconifyApi\IconSets\Contracts\IconSetSource;
+use AbeTwoThree\LaravelIconifyApi\IconSets\IconSet;
+use AbeTwoThree\LaravelIconifyApi\IconSets\IconSetLayout;
+
+class BrandIconSource implements IconSetSource
+{
+    public function __construct(protected array $options) {}
+
+    public function find(string $prefix): ?IconSet
+    {
+        $file = $this->options['file'];
+
+        if ($prefix !== 'brand' || ! is_file($file)) {
+            return null;
+        }
+
+        // The prefix, the layout, the icons file, the info file, a source name and a version.
+        return new IconSet('brand', IconSetLayout::Combined, $file, $file, 'brand', (string) filemtime($file));
+    }
+
+    public function prefixes(): array
+    {
+        return ['brand'];
+    }
+}
+```
+
+`find()` returns null for a prefix the source does not hold, and `prefixes()` lists every prefix it does. A `Split` set names its `icons.json` and `info.json` separately; a `Combined` set names one file twice.
+
+### Prefix rules
+
+A prefix may hold any character except those that could point outside a source's folder or break a cache key. The package rejects a prefix that:
+
+- is empty
+- holds `/`, `\` or `:`
+- holds `..`
+- holds a control character
+
+A rejected prefix is treated as a set that does not exist. The package checks it before any source sees it, so a custom source never receives one. Iconify's own name pattern is not applied, so a hand-made set may use a prefix such as `myIcons` or `my_icons`.
+
 ## Advanced Configuration
 
 To configure the package, you can publish the config file using the following command:
@@ -364,11 +456,59 @@ The MVP of this package was to provide an API for on demand icons in your Larave
 
 Version 2.0 requires Laravel 13.45 or later, or Laravel 12.x, and PHP 8.4 or later. Upgrade Laravel before you upgrade this package. PHP 8.6 needs Laravel 13.45 or later.
 
+### `icons_location` is replaced by `sources`
+
+Detection: your published `config/iconify-api.php` still has an `icons_location` key.
+
+Version 2.0 reads icon sets from the ordered `sources` list described in [Icon Set Sources](#icon-set-sources). Until 3.0, a leftover `icons_location` keeps working: while it is a non-empty string, it replaces the `path` of the `npm-icon-sets` and `npm-collection` sources. Boot then raises this `E_USER_DEPRECATED`:
+
+```
+The iconify-api.icons_location config was replaced by iconify-api.sources in 2.0. Its value is still used as the path of the npm sources until 3.0. Move it into iconify-api.sources and remove icons_location from config/iconify-api.php. See https://github.com/abetwothree/laravel-iconify-api#upgrading-to-20
+```
+
+Laravel sends it to the `deprecations` log channel, which is off by default, so you see nothing unless `LOG_DEPRECATIONS_CHANNEL` (or a `deprecations` channel) is set.
+
+If you kept the default, `base_path('node_modules')`, delete `icons_location`. Otherwise move its value into the npm sources, then delete it:
+
+```php
+'sources' => [
+    ['source' => 'npm-icon-sets', 'path' => '/path/that/was/in/icons_location'],
+    ['source' => 'npm-collection', 'path' => '/path/that/was/in/icons_location'],
+    ['source' => 'composer-icon-sets'],
+    ['source' => 'composer-collection'],
+],
+```
+
+A published config with no `sources` key gets the default list.
+
+### An unknown icon set answers 404
+
+The API routes answered `500` for an icon set that is not installed, so every request for a made-up set reached your error tracker. They now answer `404` with `{"error": "Could not find the icons file for the set: {prefix}"}`, the shape of their other errors.
+
+`icon()`, `<x-icon>` and the facade still throw. The exception is now an `AbeTwoThree\LaravelIconifyApi\IconSets\IconSetNotFoundException`, with the same message. It extends `RuntimeException`, so code that catches `Exception` still catches it.
+
 ### `enabled = false` no longer breaks `icon()`
 
 The package bound its services at boot, and `iconify-api.enabled => false` skips boot, so `icon()` and the facade threw a `BindingResolutionException`. The services are now bound at register time and stay bound when the package is disabled. `iconify-api.enabled` still turns off the API routes, `@iconify` and `<x-icon>`.
 
 The SVG id counter is now scoped to the request, so a long-lived Octane worker starts each page at zero instead of carrying the counter across pages.
+
+### Location helpers and `IconSetsFileFinder` are removed
+
+These are gone:
+
+- `LaravelIconifyApi::iconsLocation()`, `fullSetLocation()`, `fullSetsJsonLocation()`, `singleSetLocation()` and `singleSetJsonLocation()`.
+- The static properties `LaravelIconifyApi::$fullSetFolder` and `LaravelIconifyApi::$singleSetFolder`.
+- The `AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconSetsFileFinder` contract and its `Icons\IconSetsFileFinder` and `Icons\IconSetsFileFinderCached` classes.
+- `CacheRepository::getFileSet()` and `setFileSet()`. The package no longer caches file paths, so a deploy into a new release folder is read at once. Old `meta:file:*` cache entries are never read again, and `php artisan cache:clear` drops them.
+
+`IconFinder`, `IconSetInfoFinder` and `IconSetInfoSummaryFinder` now take an `AbeTwoThree\LaravelIconifyApi\IconSets\Contracts\IconSetResolver` instead of the file finder. To find where a set lives, resolve that contract and call `resolve($prefix)`: the `IconSet` it returns holds `iconsFile` and `infoFile`. `LaravelIconifyApi::prefixes()` stays, and now lists the prefixes of every source.
+
+The `TIconSetInfo` PHPStan type now marks every key but `prefix` optional, because a set may ship no info.
+
+### Prefixes holding path or key separators are rejected
+
+A prefix that is empty, or holds `/`, `\`, `:`, `..` or a control character, is now treated as a set that does not exist: the API answers `404`, and `icon()` throws `IconSetNotFoundException`. Such a prefix could point outside an icon set folder. No published Iconify set uses one. See [Prefix rules](#prefix-rules).
 
 ## Upgrading to 1.6
 

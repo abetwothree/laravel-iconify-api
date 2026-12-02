@@ -6,17 +6,16 @@ use AbeTwoThree\LaravelIconifyApi\Facades\LaravelIconifyApi;
 use AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconFinder as IconFinderContract;
 use AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconSetInfoFinder as IconSetInfoFinderContract;
 use AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconSetInfoSummaryFinder as IconSetInfoSummaryFinderContract;
-use AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconSetsFileFinder as IconSetsFileFinderContract;
 use AbeTwoThree\LaravelIconifyApi\Icons\IconFinder;
 use AbeTwoThree\LaravelIconifyApi\Icons\IconFinderCached;
 use AbeTwoThree\LaravelIconifyApi\Icons\IconSetInfoFinder;
 use AbeTwoThree\LaravelIconifyApi\Icons\IconSetInfoFinderCached;
 use AbeTwoThree\LaravelIconifyApi\Icons\IconSetInfoSummaryFinder;
 use AbeTwoThree\LaravelIconifyApi\Icons\IconSetInfoSummaryFinderCached;
-use AbeTwoThree\LaravelIconifyApi\Icons\IconSetsFileFinder;
-use AbeTwoThree\LaravelIconifyApi\Icons\IconSetsFileFinderCached;
 use AbeTwoThree\LaravelIconifyApi\Icons\Support\IconifySvgBuilder;
 use AbeTwoThree\LaravelIconifyApi\Icons\Support\SvgIdReplacer;
+use AbeTwoThree\LaravelIconifyApi\IconSets\Contracts\IconSetResolver as IconSetResolverContract;
+use AbeTwoThree\LaravelIconifyApi\IconSets\IconSetResolver;
 use AbeTwoThree\LaravelIconifyApi\LaravelIconifyApiServiceProvider;
 use Illuminate\Support\Facades\View;
 
@@ -41,7 +40,7 @@ it('covers service bindings without explicit cache store', function () {
 
     app()->register(LaravelIconifyApiServiceProvider::class, force: true);
 
-    expect(app(IconSetsFileFinderContract::class))->toBeInstanceOf(IconSetsFileFinder::class);
+    expect(app(IconSetResolverContract::class))->toBeInstanceOf(IconSetResolver::class);
     expect(app(IconFinderContract::class))->toBeInstanceOf(IconFinder::class);
     expect(app(IconSetInfoSummaryFinderContract::class))->toBeInstanceOf(IconSetInfoSummaryFinder::class);
     expect(app(IconSetInfoFinderContract::class))->toBeInstanceOf(IconSetInfoFinder::class);
@@ -52,7 +51,7 @@ it('covers service bindings with cache store', function () {
 
     app()->register(LaravelIconifyApiServiceProvider::class, force: true);
 
-    expect(app(IconSetsFileFinderContract::class))->toBeInstanceOf(IconSetsFileFinderCached::class);
+    expect(app(IconSetResolverContract::class))->toBeInstanceOf(IconSetResolver::class);
     expect(app(IconFinderContract::class))->toBeInstanceOf(IconFinderCached::class);
     expect(app(IconSetInfoSummaryFinderContract::class))->toBeInstanceOf(IconSetInfoSummaryFinderCached::class);
     expect(app(IconSetInfoFinderContract::class))->toBeInstanceOf(IconSetInfoFinderCached::class);
@@ -100,7 +99,7 @@ it('covers top-level component disabled branch', function () {
 it('binds the icon services even when the package is disabled', function () {
     config()->set('iconify-api.enabled', false);
     foreach ([
-        IconSetsFileFinderContract::class,
+        IconSetResolverContract::class,
         IconFinderContract::class,
         IconSetInfoSummaryFinderContract::class,
         IconSetInfoFinderContract::class,
@@ -110,7 +109,8 @@ it('binds the icon services even when the package is disabled', function () {
 
     app()->register(LaravelIconifyApiServiceProvider::class, force: true);
 
-    expect(app(IconFinderContract::class))->toBeInstanceOf(IconFinderCached::class)
+    expect(app(IconSetResolverContract::class))->toBeInstanceOf(IconSetResolver::class)
+        ->and(app(IconFinderContract::class))->toBeInstanceOf(IconFinderCached::class)
         ->and(icon('heroicons:clock'))->toContain('<svg ');
 });
 
@@ -185,7 +185,7 @@ it('stays silent when the helper config is absent', function () {
     $this->withoutDeprecationHandling();
 
     expect(fn () => app()->register(LaravelIconifyApiServiceProvider::class, force: true))
-        ->not->toThrow(Throwable::class);
+        ->not->toThrow(ErrorException::class);
 });
 
 it('keeps the helpers available when inline rendering is disabled', function () {

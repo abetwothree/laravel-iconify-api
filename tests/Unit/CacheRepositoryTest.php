@@ -36,12 +36,6 @@ it('covers cache repository traits getters and setters', function () {
     Cache::store('array')->put('iconify-icons:mdi:meta:summary', 'not-array');
     expect($repo->getIconSetInfoSummary('mdi'))->toBeNull();
 
-    $repo->setFileSet('mdi', '/tmp/mdi.json', 'icons');
-    expect($repo->getFileSet('mdi', 'icons'))->toBe('/tmp/mdi.json');
-
-    Cache::store('array')->put('iconify-icons:mdi:meta:file:icons', ['not-string']);
-    expect($repo->getFileSet('mdi', 'icons'))->toBeNull();
-
     $iconData = [
         'icons' => ['home' => ['body' => '<path />']],
         'aliases' => [],
