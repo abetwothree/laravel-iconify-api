@@ -402,7 +402,7 @@ class BrandIconSource implements IconSetSource
         }
 
         // The prefix, the layout, the icons file, the info file, a source name and a version.
-        return new IconSet('brand', IconSetLayout::Combined, $file, $file, 'brand', (string) filemtime($file));
+        return new IconSet('brand', IconSetLayout::Combined, $file, $file, 'brand', filemtime($file).'@'.$file);
     }
 
     public function prefixes(): array
@@ -413,6 +413,8 @@ class BrandIconSource implements IconSetSource
 ```
 
 `find()` returns null for a prefix the source does not hold, and `prefixes()` lists every prefix it does. A `Split` set names its `icons.json` and `info.json` separately; a `Combined` set names one file twice.
+
+The version feeds the set's cache token, so give it everything that tells one copy of the set from another. The example uses the file's modified time and its location, so two `BrandIconSource` entries pointing at different files never share cached icons.
 
 ### Prefix rules
 
