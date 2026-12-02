@@ -70,7 +70,8 @@ return [
     | (`@iconify-json/*`), `npm-collection` (`@iconify/json`),
     | `composer-icon-sets` (packages of type `iconify-set`),
     | `composer-collection` (`iconify/json`) and `path` (a plain folder).
-    | A custom source is a class implementing `IconSetSource`; it receives its
+    | A custom source is a class implementing
+    | `AbeTwoThree\LaravelIconifyApi\IconSets\Contracts\IconSetSource`; it receives its
     | whole entry as the `$options` constructor argument.
     |
     | While `icons_location` is a non-empty string it replaces the npm paths.

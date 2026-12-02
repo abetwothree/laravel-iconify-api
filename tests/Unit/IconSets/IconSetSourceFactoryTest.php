@@ -9,6 +9,7 @@ use AbeTwoThree\LaravelIconifyApi\IconSets\Sources\ComposerIconSetsSource;
 use AbeTwoThree\LaravelIconifyApi\IconSets\Sources\NpmCollectionSource;
 use AbeTwoThree\LaravelIconifyApi\IconSets\Sources\NpmIconSetsSource;
 use AbeTwoThree\LaravelIconifyApi\IconSets\Sources\PathSource;
+use AbeTwoThree\LaravelIconifyApi\Tests\Fixtures\Sources\AbstractIconSetSource;
 use AbeTwoThree\LaravelIconifyApi\Tests\Fixtures\Sources\FixedIconSetSource;
 
 it('builds the configured sources in order', function () {
@@ -36,10 +37,23 @@ it('builds a path source and a custom source class with its config entry', funct
 it('lets a v1 icons_location replace the npm source paths', function () {
     $root = temporaryDirectory();
     writeSplitSet($root.'/@iconify-json', 'brand');
+    mkdir($root.'/@iconify/json/json', 0777, true);
+    writeCombinedSet($root.'/@iconify/json/json', 'brand2');
     config()->set('iconify-api.icons_location', $root);
     app()->forgetScopedInstances();
+    $resolver = app(IconSetResolverContract::class);
 
-    expect(app(IconSetResolverContract::class)->resolve('brand')->source)->toBe('npm-icon-sets');
+    expect($resolver->resolve('brand')->source)->toBe('npm-icon-sets')
+        ->and($resolver->resolve('brand2')->source)->toBe('npm-collection');
+});
+
+it('keeps the own path of a path source while icons_location is set', function () {
+    $own = temporaryDirectory();
+    writeSplitSet($own, 'brand');
+    useIconSources([['source' => 'path', 'path' => $own]]);
+    config()->set('iconify-api.icons_location', temporaryDirectory());
+
+    expect(app(IconSetResolverContract::class)->resolve('brand')->source)->toBe('path');
 });
 
 it('ignores an empty or null icons_location', function (mixed $legacy) {
@@ -60,6 +74,7 @@ it('rejects an entry it cannot build', function (mixed $entry, string $message) 
     'not a source class' => [['source' => stdClass::class], 'iconify-api.sources.0 is not a valid icon set source.'],
     'not an array' => ['npm-icon-sets', 'iconify-api.sources.0 is not a valid icon set source.'],
     'missing path' => [['source' => 'npm-icon-sets'], 'iconify-api.sources.0 (npm-icon-sets) needs a path.'],
+    'abstract class' => [['source' => AbstractIconSetSource::class], 'iconify-api.sources.0 is not a valid icon set source.'],
     'empty path' => [['source' => 'path', 'path' => ''], 'iconify-api.sources.0 (path) needs a path.'],
 ]);
 

@@ -34,6 +34,20 @@ class IconSetResolver implements IconSetResolverContract
     }
 
     /**
+     * Drops unsafe prefixes, then removes duplicates and sorts as strings.
+     *
+     * @param  array<string>  $prefixes
+     * @return list<string>
+     */
+    public static function canonicalPrefixes(array $prefixes): array
+    {
+        $prefixes = array_values(array_unique(array_filter($prefixes, self::isSafePrefix(...))));
+        sort($prefixes, SORT_STRING);
+
+        return $prefixes;
+    }
+
+    /**
      * Finds the set in the first source that holds it, remembering hits only.
      */
     public function resolve(string $prefix): IconSet
@@ -70,10 +84,7 @@ class IconSetResolver implements IconSetResolverContract
             array_push($prefixes, ...$source->prefixes());
         }
 
-        $prefixes = array_values(array_unique(array_filter($prefixes, self::isSafePrefix(...))));
-        sort($prefixes, SORT_STRING);
-
-        return $prefixes;
+        return self::canonicalPrefixes($prefixes);
     }
 
     /**

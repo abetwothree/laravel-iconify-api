@@ -11,6 +11,7 @@ use AbeTwoThree\LaravelIconifyApi\IconSets\Sources\ComposerIconSetsSource;
 use AbeTwoThree\LaravelIconifyApi\IconSets\Sources\NpmCollectionSource;
 use AbeTwoThree\LaravelIconifyApi\IconSets\Sources\NpmIconSetsSource;
 use AbeTwoThree\LaravelIconifyApi\IconSets\Sources\PathSource;
+use Illuminate\Contracts\Container\BindingResolutionException;
 use InvalidArgumentException;
 
 class IconSetSourceFactory
@@ -90,12 +91,18 @@ class IconSetSourceFactory
      */
     protected function buildCustomSource(int|string $index, string $class, array $entry): IconSetSource
     {
-        $source = class_exists($class) && is_subclass_of($class, IconSetSource::class)
-            ? app()->make($class, ['options' => $entry])
-            : null;
+        $message = "iconify-api.sources.{$index} is not a valid icon set source.";
+
+        try {
+            $source = class_exists($class) && is_subclass_of($class, IconSetSource::class)
+                ? app()->make($class, ['options' => $entry])
+                : null;
+        } catch (BindingResolutionException $exception) {
+            throw new InvalidArgumentException($message, previous: $exception);
+        }
 
         if (! $source instanceof IconSetSource) {
-            throw new InvalidArgumentException("iconify-api.sources.{$index} is not a valid icon set source.");
+            throw new InvalidArgumentException($message);
         }
 
         return $source;

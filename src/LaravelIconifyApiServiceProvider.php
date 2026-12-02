@@ -171,13 +171,17 @@ class LaravelIconifyApiServiceProvider extends PackageServiceProvider
 
         foreach ($sources as $index => $source) {
             $entry = $entries[$index] ?? null;
-            $name = is_array($entry) && is_string($entry['source'] ?? null) ? $entry['source'] : $source::class;
+            // The factory only builds entries that are arrays with a string `source`.
+            $name = is_array($entry) && is_string($entry['source'] ?? null) ? $entry['source'] : '';
             $described[] = $name.': '.count($source->prefixes());
         }
 
-        return implode(', ', $described);
+        return $described === [] ? 'none' : implode(', ', $described);
     }
 
+    /**
+     * Bind the package services, so they exist even while the package is disabled.
+     */
     protected function registerServicesBindings(): void
     {
         $this->app->bind(InstalledPackagesContract::class, ComposerInstalledPackages::class);

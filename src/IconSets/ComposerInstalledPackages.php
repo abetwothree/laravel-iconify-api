@@ -34,11 +34,7 @@ class ComposerInstalledPackages implements InstalledPackages
      */
     public function version(string $package): ?string
     {
-        if (! InstalledVersions::isInstalled($package)) {
-            return null;
-        }
-
-        $version = InstalledVersions::getPrettyVersion($package);
+        $version = $this->prettyVersion($package);
 
         if ($version === null) {
             return null;

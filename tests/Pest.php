@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use AbeTwoThree\LaravelIconifyApi\Tests\TestCase;
 use Illuminate\Filesystem\Filesystem;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 
 uses(TestCase::class)->afterEach(fn () => removeTemporaryDirectories())->in(__DIR__);
@@ -56,6 +57,29 @@ function writeSplitSet(string $root, string $prefix): void
     mkdir($root.'/'.$prefix, 0777, true);
     file_put_contents($root.'/'.$prefix.'/icons.json', '{}');
     file_put_contents($root.'/'.$prefix.'/info.json', '{}');
+}
+
+/**
+ * Writes a combined `{prefix}.json` file into a folder.
+ */
+function writeCombinedSet(string $root, string $prefix): void
+{
+    file_put_contents($root.'/'.$prefix.'.json', '{}');
+}
+
+/**
+ * Runs `php artisan about --only=iconify --json` and returns the Iconify section.
+ *
+ * @return array<string, mixed>
+ */
+function iconifyAboutSection(): array
+{
+    Artisan::call('about', ['--only' => 'iconify', '--json' => true]);
+
+    /** @var array{iconify: array<string, mixed>} $about */
+    $about = json_decode(Artisan::output(), true);
+
+    return $about['iconify'];
 }
 
 /**

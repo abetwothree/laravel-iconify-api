@@ -153,9 +153,6 @@ trait ReadsIconSetFolders
      */
     protected function canonicalPrefixes(array $prefixes): array
     {
-        $prefixes = array_values(array_unique(array_filter($prefixes, $this->isSafePrefix(...))));
-        sort($prefixes, SORT_STRING);
-
-        return $prefixes;
+        return IconSetResolver::canonicalPrefixes($prefixes);
     }
 }

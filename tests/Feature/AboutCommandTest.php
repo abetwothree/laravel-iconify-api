@@ -3,22 +3,8 @@
 declare(strict_types=1);
 
 use AbeTwoThree\LaravelIconifyApi\Facades\LaravelIconifyApi;
-use Illuminate\Support\Facades\Artisan;
-
-/**
- * Runs `php artisan about --only=iconify --json` and returns the section.
- *
- * @return array<string, mixed>
- */
-function iconifyAboutSection(): array
-{
-    Artisan::call('about', ['--only' => 'iconify', '--json' => true]);
-
-    /** @var array{iconify: array<string, mixed>} $about */
-    $about = json_decode(Artisan::output(), true);
-
-    return $about['iconify'];
-}
+use AbeTwoThree\LaravelIconifyApi\IconSets\Contracts\InstalledPackages as InstalledPackagesContract;
+use AbeTwoThree\LaravelIconifyApi\Tests\Fixtures\Composer\FakeInstalledPackages;
 
 it('lists each source with the sets it found in php artisan about', function () {
     $two = temporaryDirectory();
@@ -40,4 +26,22 @@ it('reports a broken sources config in php artisan about', function () {
     useIconSources([['source' => 'nope']]);
 
     expect(iconifyAboutSection()['sources'])->toBe('iconify-api.sources.0 is not a valid icon set source.');
+});
+
+it('shows the installed package version, or unknown without one', function () {
+    app()->instance(InstalledPackagesContract::class, new FakeInstalledPackages([
+        'abetwothree/laravel-iconify-api' => ['path' => '/x', 'version' => '9.9.9', 'type' => 'library'],
+    ]));
+
+    expect(iconifyAboutSection()['version'])->toBe('9.9.9');
+
+    app()->instance(InstalledPackagesContract::class, new FakeInstalledPackages([]));
+
+    expect(iconifyAboutSection()['version'])->toBe('unknown');
+});
+
+it('shows none when no sources are configured', function () {
+    useIconSources([]);
+
+    expect(iconifyAboutSection()['sources'])->toBe('none');
 });

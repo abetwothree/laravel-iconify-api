@@ -7,15 +7,8 @@ use AbeTwoThree\LaravelIconifyApi\IconSets\Contracts\InstalledPackages as Instal
 use AbeTwoThree\LaravelIconifyApi\IconSets\IconSetNotFoundException;
 use AbeTwoThree\LaravelIconifyApi\IconSets\IconSetResolver;
 use AbeTwoThree\LaravelIconifyApi\Tests\Fixtures\Composer\FakeInstalledPackages;
+use AbeTwoThree\LaravelIconifyApi\Tests\Fixtures\Sources\FixedIconSetSource;
 use Illuminate\Filesystem\Filesystem;
-
-/**
- * Writes a combined `{prefix}.json` file into a folder.
- */
-function writeCombinedSet(string $root, string $prefix): void
-{
-    file_put_contents($root.'/'.$prefix.'.json', '{}');
-}
 
 it('uses the default order', function () {
     $resolver = app(IconSetResolverContract::class);
@@ -179,4 +172,35 @@ it('does not remember a miss', function () {
     writeSplitSet($root, 'brand');
 
     expect($resolver->resolve('brand')->prefix)->toBe('brand');
+});
+
+it('filters unsafe prefixes a custom source lists', function () {
+    useIconSources([['source' => FixedIconSetSource::class, 'prefixes' => ['good', 'bad..name', '..', 'a/b']]]);
+
+    expect(app(IconSetResolverContract::class)->prefixes())->toBe(['good']);
+});
+
+it('never asks a custom source for an unsafe prefix', function (string $prefix) {
+    useIconSources([['source' => FixedIconSetSource::class, 'prefixes' => ['good', '..', 'a/b']]]);
+
+    expect(fn () => app(IconSetResolverContract::class)->resolve($prefix))
+        ->toThrow(IconSetNotFoundException::class);
+})->with(['..', 'a/b']);
+
+it('is one instance per request and a fresh one after the scoped reset', function () {
+    $resolver = app(IconSetResolverContract::class);
+
+    expect(app(IconSetResolverContract::class))->toBe($resolver);
+
+    app()->forgetScopedInstances();
+
+    expect(app(IconSetResolverContract::class))->not->toBe($resolver);
+});
+
+it('ships the four default sources in order', function () {
+    /** @var array{sources: list<array{source: string}>} $config */
+    $config = require dirname(__DIR__, 3).'/config/iconify-api.php';
+
+    expect(array_column($config['sources'], 'source'))
+        ->toBe(['npm-icon-sets', 'npm-collection', 'composer-icon-sets', 'composer-collection']);
 });
