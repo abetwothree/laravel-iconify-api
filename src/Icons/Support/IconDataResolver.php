@@ -72,6 +72,38 @@ class IconDataResolver
     }
 
     /**
+     * @param  array<string, mixed>  $parent
+     * @param  array<string, mixed>  $child
+     * @return array<string, mixed>
+     */
+    public function mergeIconData(array $parent, array $child): array
+    {
+        $result = $this->mergeTransformations($parent, $child);
+
+        foreach (self::EXTENDED_PROPS as $key) {
+            if (array_key_exists($key, self::TRANSFORMATIONS)) {
+                if (array_key_exists($key, $parent) && ! array_key_exists($key, $result)) {
+                    $result[$key] = self::TRANSFORMATIONS[$key];
+                }
+
+                continue;
+            }
+
+            if (array_key_exists($key, $child)) {
+                $result[$key] = $child[$key];
+
+                continue;
+            }
+
+            if (array_key_exists($key, $parent)) {
+                $result[$key] = $parent[$key];
+            }
+        }
+
+        return $result;
+    }
+
+    /**
      * Fold an alias chain the way internalGetIconData() does: seed with
      * `mergeIconData(self, {})`, then fold each ancestor in nearest-first, always as the
      * *parent* operand (packages/utils/src/icon-set/get-icon.ts:6-14).
@@ -120,38 +152,6 @@ class IconDataResolver
         }
 
         return $resolved;
-    }
-
-    /**
-     * @param  array<string, mixed>  $parent
-     * @param  array<string, mixed>  $child
-     * @return array<string, mixed>
-     */
-    public function mergeIconData(array $parent, array $child): array
-    {
-        $result = $this->mergeTransformations($parent, $child);
-
-        foreach (self::EXTENDED_PROPS as $key) {
-            if (array_key_exists($key, self::TRANSFORMATIONS)) {
-                if (array_key_exists($key, $parent) && ! array_key_exists($key, $result)) {
-                    $result[$key] = self::TRANSFORMATIONS[$key];
-                }
-
-                continue;
-            }
-
-            if (array_key_exists($key, $child)) {
-                $result[$key] = $child[$key];
-
-                continue;
-            }
-
-            if (array_key_exists($key, $parent)) {
-                $result[$key] = $parent[$key];
-            }
-        }
-
-        return $result;
     }
 
     /**
