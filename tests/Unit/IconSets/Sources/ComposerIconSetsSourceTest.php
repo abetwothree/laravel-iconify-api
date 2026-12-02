@@ -69,6 +69,14 @@ it('finds a third-party package by the prefix in its info file', function () {
         ->and($source->find('brand-icons'))->toBeNull();
 });
 
+it('does not take a set by its package name when its info file names another prefix', function () {
+    $source = iconSetsSourceFor(['iconify-set/foo' => ['info' => '{"prefix":"bar"}']]);
+
+    expect($source->find('foo'))->toBeNull()
+        ->and($source->find('bar')?->prefix)->toBe('bar')
+        ->and($source->prefixes())->toBe(['bar']);
+});
+
 it('falls back to the package name when info has no prefix', function () {
     $source = iconSetsSourceFor(['acme/glyphs' => ['info' => '{}']]);
 

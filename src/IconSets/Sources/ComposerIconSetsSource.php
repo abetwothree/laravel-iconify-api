@@ -76,13 +76,15 @@ class ComposerIconSetsSource implements IconSetSource
     }
 
     /**
-     * Builds the set for one package, or null when it is not installed or holds no `icons.json`.
+     * Builds the set for one package, or null when it is not installed, holds no `icons.json`, or names another prefix.
+     *
+     * The prefix rule is the one `prefixes()` lists by, so a package `info.json` renames is found under its new name only.
      */
     protected function setFor(string $package, string $prefix): ?IconSet
     {
         $path = $this->packages->installPath($package);
 
-        if ($path === null) {
+        if ($path === null || $this->packagePrefix($package, $path) !== $prefix) {
             return null;
         }
 
