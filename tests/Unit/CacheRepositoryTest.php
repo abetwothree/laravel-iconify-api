@@ -5,6 +5,7 @@ declare(strict_types=1);
 use AbeTwoThree\LaravelIconifyApi\Cache\CacheRepository;
 use AbeTwoThree\LaravelIconifyApi\Icons\IconFinder;
 use AbeTwoThree\LaravelIconifyApi\Icons\IconFinderCached;
+use Illuminate\Cache\ArrayStore;
 use Illuminate\Support\Facades\Cache;
 
 it('covers cache repository traits getters and setters', function () {
@@ -195,6 +196,30 @@ it('keeps writing the name itself for every name a cache key can hold', function
         'iconify-icons:mdi:'.$set->cacheToken().':icon:2:24-hours',
         'iconify-icons:mdi:'.$set->cacheToken().':icon:2:'.str_repeat('x', 128),
     ]);
+});
+
+it('hashes an icon key the store prefix would push past the cache key limit', function () {
+    Cache::extend('prefixed-array', fn () => Cache::repository(new class extends ArrayStore
+    {
+        public function getPrefix(): string
+        {
+            return str_repeat('p', 60);
+        }
+    }));
+    config()->set('cache.stores.prefixed', ['driver' => 'prefixed-array']);
+    config()->set('iconify-api.cache_store', 'prefixed');
+    config()->set('iconify-api.cache_key_prefix', 'iconify-icons');
+
+    $repo = new CacheRepository;
+    $set = fakeIconSet('fluent-emoji-high-contrast');
+    $long = str_repeat('x', 128);
+    $repo->setIcon($set, $long, iconEntry($long));
+    $repo->setIcon($set, 'home', iconEntry('home'));
+    $written = 'iconify-icons:fluent-emoji-high-contrast:'.$set->cacheToken().':icon:2:';
+
+    // 60 bytes of store prefix and 193 of key would make 253, over memcached's 250.
+    expect(cachedKeys('prefixed'))->toBe(['iconify-icons:h:'.hash('sha256', $written.$long), $written.'home'])
+        ->and(array_keys($repo->getIcons($set, [$long, 'home'])['found']))->toBe([$long, 'home']);
 });
 
 it('serves an icon with a hashed key from the cache instead of the finder', function () {

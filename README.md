@@ -455,7 +455,7 @@ Found icons, icon set info and icon set summaries expire after 30 days (`2592000
 
 Misses expire after 300 seconds, since any name a caller invents produces one. Change that with `not_found_cache_ttl`, or set it to `0` to skip caching misses. The API routes also cap how many icons one request may ask for with `max_icons_per_request` (200 by default, `0` for no limit); anything over the cap gets a `400`.
 
-Cache keys look like `{cache_key_prefix}:{icon-set-prefix}:{token}:icon:{shape-version}:{icon-name}`, with `meta:info` or `meta:summary` in place of `icon:{shape-version}:{icon-name}` for icon set metadata. While `reject_unsafe_bodies` is on, `{shape-version}` is `2s` instead of `2`. A name that a cache key cannot hold, one carrying a space or running past 128 bytes, is replaced by a SHA-256 hash. No published icon set has such a name.
+Cache keys look like `{cache_key_prefix}:{icon-set-prefix}:{token}:icon:{shape-version}:{icon-name}`, with `meta:info` or `meta:summary` in place of `icon:{shape-version}:{icon-name}` for icon set metadata. While `reject_unsafe_bodies` is on, `{shape-version}` is `2s` instead of `2`. A name that a cache key cannot hold, one carrying a space or running past 128 bytes, is replaced by a SHA-256 hash. No published icon set has such a name. A whole key that would run past 250 bytes once the cache store adds its own prefix becomes `{cache_key_prefix}:h:{hash}`, which keeps it within memcached's limit and the `database` store's key column.
 
 ## Missing Features
 
