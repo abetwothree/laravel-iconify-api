@@ -209,13 +209,15 @@ Don't name the wrapper `icon`. See [Naming and collision safety](#naming-and-col
 Use the Blade component for direct rendering in views:
 
 ```blade
+@use('IconifySet\Mdi')
+
 <x-icon name="heroicons:clock" />
 <x-icon name="heroicons:clock" class="w-6 h-6" />
 <x-icon name="heroicons:clock" data-slot="icon" />
 <x-icon :name="Mdi::AccountCheck" />
 ```
 
-`name` also takes a string-backed `prefix:name` enum case, so import the enum with `@use('IconifySet\Mdi')` or pass it from the component's view data.
+`name` also takes a string-backed `prefix:name` enum case, imported with `@use` as above or passed in from the component's view data.
 
 ### Supported options
 
@@ -467,6 +469,8 @@ The MVP of this package was to provide an API for on demand icons in your Larave
 
 ## Upgrading to 2.0
 
+Entries are ordered by how many apps they affect.
+
 ### Laravel 11 is no longer supported
 
 Version 2.0 requires Laravel 13.45 or later, or Laravel 12.x, and PHP 8.4 or later. Upgrade Laravel before you upgrade this package. PHP 8.6 needs Laravel 13.45 or later.
@@ -496,19 +500,25 @@ If you kept the default, `base_path('node_modules')`, delete `icons_location`. O
 
 A published config with no `sources` key gets the default list.
 
+### Cache keys changed
+
+Every cache key now carries the icon set's token, so v1 entries are never read again and linger until the cache evicts them. Run `php artisan cache:clear` once after upgrading, because v1 entries have no TTL. After that, updating an icon set needs no cache clearing.
+
+### Cached icons now expire after 30 days
+
+Found icons, icon set info and icon set summaries used to be cached forever. They now expire after `found_cache_ttl` seconds, `2592000` (30 days) by default. Set `found_cache_ttl` to `null` for the old behaviour.
+
+### Prefixes holding path or key separators are rejected
+
+A prefix that is empty, or holds `/`, `\`, `:`, `..` or a control character, is now treated as a set that does not exist: the API answers `404`, and `icon()` throws `IconSetNotFoundException`. Such a prefix could point outside an icon set folder. No published Iconify set uses one. See [Prefix rules](#prefix-rules).
+
 ### An unknown icon set answers 404
 
 The API routes answered `500` for an icon set that is not installed, so every request for a made-up set reached your error tracker. They now answer `404` with `{"error": "Could not find the icons file for the set: {prefix}"}`, the shape of their other errors.
 
 `icon()`, `<x-icon>` and the facade still throw. The exception is now an `AbeTwoThree\LaravelIconifyApi\IconSets\IconSetNotFoundException`, with the same message. It extends `RuntimeException`, so code that catches `Exception` still catches it.
 
-### `enabled = false` no longer breaks `icon()`
-
-The package bound its services at boot, and `iconify-api.enabled => false` skips boot, so `icon()` and the facade threw a `BindingResolutionException`. The services are now bound at register time and stay bound when the package is disabled. `iconify-api.enabled` still turns off the API routes, `@iconify` and `<x-icon>`.
-
-The SVG id counter is now scoped to the request, so a long-lived Octane worker starts each page at zero instead of carrying the counter across pages.
-
-### Location helpers and `IconSetsFileFinder` are removed
+### Removed and changed extension points
 
 These are gone:
 
@@ -517,25 +527,28 @@ These are gone:
 - The `AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconSetsFileFinder` contract and its `Icons\IconSetsFileFinder` and `Icons\IconSetsFileFinderCached` classes.
 - `CacheRepository::getFileSet()` and `setFileSet()`. The package no longer caches file paths, so a deploy into a new release folder is read at once. Old `meta:file:*` cache entries are never read again, and `php artisan cache:clear` drops them.
 
-`IconFinder`, `IconSetInfoFinder` and `IconSetInfoSummaryFinder` now take an `AbeTwoThree\LaravelIconifyApi\IconSets\Contracts\IconSetResolver` instead of the file finder. To find where a set lives, resolve that contract and call `resolve($prefix)`: the `IconSet` it returns holds `iconsFile` and `infoFile`. `LaravelIconifyApi::prefixes()` stays, and now lists the prefixes of every source.
+These changed:
 
-The `TIconSetInfo` PHPStan type now marks every key but `prefix` optional, because a set may ship no info.
+- The `CacheRepository` methods `getIcons()`, `setIcon()`, `getIconSetInfo()`, `setIconSetInfo()`, `getIconSetInfoSummary()` and `setIconSetInfoSummary()` take an `AbeTwoThree\LaravelIconifyApi\IconSets\IconSet` where they took a prefix string.
+- `IconFinder`, `IconSetInfoFinder` and `IconSetInfoSummaryFinder` take an `AbeTwoThree\LaravelIconifyApi\IconSets\Contracts\IconSetResolver` instead of the file finder, and the cached finders take the resolver as their last constructor argument. To find where a set lives, resolve that contract and call `resolve($prefix)`: the `IconSet` it returns holds `iconsFile` and `infoFile`.
+- `LaravelIconifyApi::prefixes()` stays, and now lists the prefixes of every source.
+- The `TIconSetInfo` PHPStan type now marks every key but `prefix` optional, because a set may ship no info.
 
-### Prefixes holding path or key separators are rejected
+### `enabled = false` no longer breaks `icon()`
 
-A prefix that is empty, or holds `/`, `\`, `:`, `..` or a control character, is now treated as a set that does not exist: the API answers `404`, and `icon()` throws `IconSetNotFoundException`. Such a prefix could point outside an icon set folder. No published Iconify set uses one. See [Prefix rules](#prefix-rules).
+The package bound its services at boot, and `iconify-api.enabled => false` skips boot, so `icon()` and the facade threw a `BindingResolutionException`. The services are now bound at register time and stay bound when the package is disabled. `iconify-api.enabled` still turns off the API routes, `@iconify` and `<x-icon>`.
 
-### Cache keys changed
+The SVG id counter is now scoped to the request, so SVG ids restart at zero on each request. A long-lived Octane worker no longer carries the counter from one page to the next.
 
-Every cache key now carries the icon set's token, so v1 entries are never read again and linger until the cache evicts them. Run `php artisan cache:clear` once after upgrading, because v1 entries have no TTL. After that, updating an icon set needs no cache clearing.
+### New in 2.0
 
-### Cached icons now expire after 30 days
+Nothing here needs action.
 
-Found icons, icon set info and icon set summaries used to be cached forever. They now expire after `found_cache_ttl` seconds, `2592000` (30 days) by default. Set `found_cache_ttl` to `null` for the old behaviour. `CacheRepository` methods now take an `AbeTwoThree\LaravelIconifyApi\IconSets\IconSet` where they took a prefix string, and the cached finders take an `IconSetResolver` as their last constructor argument.
-
-### Icon names accept string-backed enums
-
-`icon()`, the namespaced function, the facade, `IconSvgRenderer::render()` and `<x-icon>` take a string-backed enum case as well as a string. If your own wrapper (see [Using a different helper name](#using-a-different-helper-name)) types `$name` as `string`, widen it to `string|BackedEnum` to pass enums through.
+- Composer icon sets: the `composer-icon-sets` and `composer-collection` sources read sets from Composer packages. See [Icon Set Sources](#icon-set-sources).
+- String-backed enums: `icon()`, the namespaced function, the facade, `IconSvgRenderer::render()` and `<x-icon>` take a string-backed enum case as well as a string. If your own wrapper (see [Using a different helper name](#using-a-different-helper-name)) types `$name` as `string`, widen it to `string|BackedEnum` to pass enums through.
+- Caches that clear themselves: cache keys follow the installed version of each icon set, so updating a set needs no `cache:clear`. See [Icon Caching](#icon-caching).
+- Custom sources: a class implementing `IconSetSource` can supply icon sets from anywhere. See [Custom sources](#custom-sources).
+- An `Iconify` section in `php artisan about` lists the package version, the cache store and each source with its prefix count.
 
 ## Upgrading to 1.6
 
