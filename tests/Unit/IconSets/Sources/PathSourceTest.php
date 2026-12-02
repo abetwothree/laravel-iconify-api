@@ -5,16 +5,6 @@ declare(strict_types=1);
 use AbeTwoThree\LaravelIconifyApi\IconSets\IconSetLayout;
 use AbeTwoThree\LaravelIconifyApi\IconSets\Sources\PathSource;
 
-/**
- * Writes a split set folder under the given root.
- */
-function writeSplitSet(string $root, string $prefix): void
-{
-    mkdir($root.'/'.$prefix, 0777, true);
-    file_put_contents($root.'/'.$prefix.'/icons.json', '{}');
-    file_put_contents($root.'/'.$prefix.'/info.json', '{}');
-}
-
 it('finds a split set in a folder', function () {
     $root = temporaryDirectory();
     writeSplitSet($root, 'brand');
@@ -50,10 +40,12 @@ it('prefers the split layout when both exist', function () {
 it('returns null for a missing set and for an unsafe prefix', function () {
     $root = temporaryDirectory();
     mkdir($root.'/sets', 0777, true);
+    writeSplitSet($root, 'x');
     file_put_contents($root.'/x.json', '{}');
 
     expect((new PathSource($root.'/sets'))->find('absent'))->toBeNull()
-        ->and((new PathSource($root.'/sets'))->find('../x'))->toBeNull();
+        ->and((new PathSource($root.'/sets'))->find('../x'))->toBeNull()
+        ->and((new PathSource($root.'/sets'))->find('.'))->toBeNull();
 });
 
 it('changes the version when the file is edited', function () {
@@ -80,4 +72,17 @@ it('lists split and combined sets once each', function () {
 
     expect((new PathSource($root))->prefixes())->toBe(['both', 'brand', 'legacy'])
         ->and((new PathSource($root.'/missing'))->prefixes())->toBe([]);
+});
+
+it('leaves out folders whose names find() would reject', function () {
+    $root = temporaryDirectory();
+    writeSplitSet($root, 'good');
+    writeSplitSet($root, 'x..y');
+
+    if (DIRECTORY_SEPARATOR === '/') {
+        writeSplitSet($root, 'a:b');
+    }
+
+    expect((new PathSource($root))->prefixes())->toBe(['good'])
+        ->and((new PathSource($root))->find('x..y'))->toBeNull();
 });

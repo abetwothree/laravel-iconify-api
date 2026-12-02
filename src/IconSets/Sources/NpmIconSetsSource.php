@@ -30,12 +30,7 @@ class NpmIconSetsSource implements IconSetSource
 
         $folder = $this->scopeFolder().'/'.$prefix;
 
-        return $this->splitSet(
-            $folder,
-            $prefix,
-            self::NAME,
-            is_file($folder.'/icons.json') ? $this->packageVersion($folder.'/package.json', $folder.'/icons.json') : null,
-        );
+        return $this->splitSet($folder, $prefix, self::NAME, $folder.'/package.json');
     }
 
     /**

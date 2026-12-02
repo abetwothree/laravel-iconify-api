@@ -41,6 +41,7 @@ trait ReadsIconSetFolders
     protected function isSafePrefix(string $prefix): bool
     {
         return $prefix !== ''
+            && $prefix !== '.'
             && ! str_contains($prefix, '..')
             && preg_match('/[\/\\\\:\x00-\x1F\x7F]/', $prefix) !== 1;
     }
@@ -90,9 +91,9 @@ trait ReadsIconSetFolders
     /**
      * Builds a Split set from a folder, or returns null when the folder holds no `icons.json`.
      *
-     * A null version means the modified time of `icons.json`.
+     * The version comes from `$packageJson` when given, else from the modified time of `icons.json`.
      */
-    protected function splitSet(string $folder, string $prefix, string $source, ?string $version = null): ?IconSet
+    protected function splitSet(string $folder, string $prefix, string $source, ?string $packageJson = null): ?IconSet
     {
         $iconsFile = $folder.'/icons.json';
 
@@ -106,16 +107,16 @@ trait ReadsIconSetFolders
             $iconsFile,
             $folder.'/info.json',
             $source,
-            $version ?? $this->modifiedTimeVersion($iconsFile),
+            $packageJson === null ? $this->modifiedTimeVersion($iconsFile) : $this->packageVersion($packageJson, $iconsFile),
         );
     }
 
     /**
      * Builds a Combined set from one `{prefix}.json` file, or returns null when it is missing.
      *
-     * A null version means the modified time of the file.
+     * The version comes from `$packageJson` when given, else from the modified time of the file.
      */
-    protected function combinedSet(string $file, string $prefix, string $source, ?string $version = null): ?IconSet
+    protected function combinedSet(string $file, string $prefix, string $source, ?string $packageJson = null): ?IconSet
     {
         if (! is_file($file)) {
             return null;
@@ -127,19 +128,19 @@ trait ReadsIconSetFolders
             $file,
             $file,
             $source,
-            $version ?? $this->modifiedTimeVersion($file),
+            $packageJson === null ? $this->modifiedTimeVersion($file) : $this->packageVersion($packageJson, $file),
         );
     }
 
     /**
-     * Sorts prefixes and drops duplicates.
+     * Drops prefixes `find()` would reject, then sorts and removes duplicates.
      *
      * @param  list<string>  $prefixes
      * @return list<string>
      */
     protected function canonicalPrefixes(array $prefixes): array
     {
-        $prefixes = array_values(array_unique($prefixes));
+        $prefixes = array_values(array_unique(array_filter($prefixes, $this->isSafePrefix(...))));
         sort($prefixes, SORT_STRING);
 
         return $prefixes;

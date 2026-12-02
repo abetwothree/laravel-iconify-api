@@ -21,13 +21,11 @@ it('does not find a set only the full collection has', fn () => expect((new NpmI
 
 it('does not build a path from an unsafe prefix', function () {
     $root = temporaryDirectory();
-    mkdir($root.'/@iconify-json/a', 0777, true);
-    file_put_contents($root.'/@iconify-json/a/icons.json', '{}');
-    file_put_contents($root.'/x.json', '{}');
+    mkdir($root.'/nm/@iconify-json', 0777, true);
+    mkdir($root.'/nm/x', 0777, true);
+    file_put_contents($root.'/nm/x/icons.json', '{}');
 
-    expect((new NpmIconSetsSource($root.'/@iconify-json/a'))->find('../x'))->toBeNull()
-        ->and((new NpmIconSetsSource($root))->find('../x'))->toBeNull()
-        ->and((new NpmIconSetsSource($root))->find(''))->toBeNull();
+    expect((new NpmIconSetsSource($root.'/nm'))->find('../x'))->toBeNull();
 });
 
 it('versions a set without package.json by its icons file modified time', function () {

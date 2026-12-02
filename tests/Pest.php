@@ -37,6 +37,16 @@ function temporaryDirectory(): string
 }
 
 /**
+ * Writes a split icon set folder (`icons.json` and `info.json`) under a root folder.
+ */
+function writeSplitSet(string $root, string $prefix): void
+{
+    mkdir($root.'/'.$prefix, 0777, true);
+    file_put_contents($root.'/'.$prefix.'/icons.json', '{}');
+    file_put_contents($root.'/'.$prefix.'/info.json', '{}');
+}
+
+/**
  * Deletes every folder `temporaryDirectory()` made, tolerating folders a test already removed.
  */
 function removeTemporaryDirectories(): void

@@ -30,12 +30,7 @@ class NpmCollectionSource implements IconSetSource
 
         $file = $this->jsonFolder().'/'.$prefix.'.json';
 
-        return $this->combinedSet(
-            $file,
-            $prefix,
-            self::NAME,
-            is_file($file) ? $this->packageVersion($this->packageFolder().'/package.json', $file) : null,
-        );
+        return $this->combinedSet($file, $prefix, self::NAME, $this->packageFolder().'/package.json');
     }
 
     /**

@@ -22,7 +22,7 @@ it('returns null for a prefix the collection lacks', fn () => expect((new NpmCol
 it('does not build a path from an unsafe prefix', function () {
     $root = temporaryDirectory();
     mkdir($root.'/@iconify/json/json', 0777, true);
-    file_put_contents($root.'/@iconify/json/secret.json', '{}');
+    file_put_contents($root.'/@iconify/json/json/../secret.json', '{}');
 
     expect((new NpmCollectionSource($root))->find('../secret'))->toBeNull();
 });
