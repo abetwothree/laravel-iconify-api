@@ -151,6 +151,28 @@ it('renders a hand-authored set whose prefix upstream would not fetch', function
     expect(icon('myIcons:star'))->toContain('<svg ');
 });
 
+it('serves a hand-authored set without a usable prefix or lastModified', function (array $root) {
+    $path = temporaryDirectory();
+    mkdir($path.'/bare');
+    file_put_contents($path.'/bare/icons.json', json_encode($root + [
+        'icons' => ['star' => ['body' => '<path d="M0 0h24v24H0z"/>']],
+        'aliases' => [],
+    ], JSON_THROW_ON_ERROR));
+    useIconSources([['source' => 'path', 'path' => $path]]);
+
+    // Upstream copies lastModified only when it is truthy, and reports the requested prefix.
+    test()->get(route('iconify-api.set-json.show', ['set' => 'bare', 'icons' => 'star']))
+        ->assertOk()
+        ->assertJsonPath('prefix', 'bare')
+        ->assertJsonMissingPath('lastModified')
+        ->assertJsonPath('icons.star.body', '<path d="M0 0h24v24H0z"/>');
+})->with([
+    'no lastModified' => [['prefix' => 'bare']],
+    'a falsy lastModified' => [['prefix' => 'bare', 'lastModified' => 0]],
+    'no prefix' => [[]],
+    'a prefix that is not a string' => [['prefix' => 7]],
+]);
+
 it('reads the new release folder after a deploy and never caches a path', function () {
     $icons = [
         'star' => ['body' => '<path d="M0 0h24v24H0z"/>'],

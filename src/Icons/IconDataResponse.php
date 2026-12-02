@@ -16,7 +16,7 @@ use AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconSetInfoSummaryFinder as Ic
  *
  * @phpstan-type TIconResponse = array{
  *      prefix: string,
- *      lastModified: int,
+ *      lastModified?: int|float|string,
  *      left?: int|float|string,
  *      top?: int|float|string,
  *      width?: int|float|string,

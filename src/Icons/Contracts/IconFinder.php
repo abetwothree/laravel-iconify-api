@@ -46,8 +46,8 @@ use AbeTwoThree\LaravelIconifyApi\IconSets\IconSetNotFoundException;
  * @phpstan-type TAliases = array<string, TAlias>
  * @phpstan-type TNotFound = array<int, string>
  * @phpstan-type TIconSetData = array{
- *      prefix: string,
- *      lastModified: int,
+ *      prefix?: int|float|string|null,
+ *      lastModified?: int|float|string|null,
  *      icons: TIcons,
  *      aliases: TAliases,
  *      left?: int|float|string|null,

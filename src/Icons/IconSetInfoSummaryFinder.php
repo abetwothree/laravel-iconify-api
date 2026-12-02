@@ -6,6 +6,7 @@ namespace AbeTwoThree\LaravelIconifyApi\Icons;
 
 use AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconFinder as IconFinderContract;
 use AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconSetInfoSummaryFinder as IconSetInfoSummaryFinderContract;
+use AbeTwoThree\LaravelIconifyApi\Icons\Support\IconDataResolver;
 use AbeTwoThree\LaravelIconifyApi\IconSets\Contracts\IconSetResolver as IconSetResolverContract;
 
 /**
@@ -40,11 +41,16 @@ class IconSetInfoSummaryFinder implements IconSetInfoSummaryFinderContract
         /** @var TIconSetData $content */
         $content = json_decode((string) file_get_contents($file), true);
 
+        // A hand-authored set may leave out either key. Upstream reports the requested prefix
+        // and copies lastModified only when it is truthy (packages/utils/src/icon-set/get-icons.ts).
         /** @var TIconSetInfoSummary $data */
-        $data = [
-            'prefix' => $content['prefix'],
-            'lastModified' => $content['lastModified'],
-        ];
+        $data = ['prefix' => is_string($content['prefix'] ?? null) ? $content['prefix'] : $prefix];
+
+        $lastModified = $content['lastModified'] ?? null;
+
+        if (IconDataResolver::truthy($lastModified)) {
+            $data['lastModified'] = $lastModified;
+        }
 
         foreach (self::PROPS_TO_COPY as $property) {
             if (array_key_exists($property, $content) && $content[$property] !== null) {
