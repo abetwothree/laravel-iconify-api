@@ -5,30 +5,7 @@ declare(strict_types=1);
 use AbeTwoThree\LaravelIconifyApi\Cache\CacheRepository;
 use AbeTwoThree\LaravelIconifyApi\Icons\IconFinder;
 use AbeTwoThree\LaravelIconifyApi\Icons\IconFinderCached;
-use AbeTwoThree\LaravelIconifyApi\IconSets\Contracts\IconSetResolver as IconSetResolverContract;
-use AbeTwoThree\LaravelIconifyApi\IconSets\IconSet;
 use Illuminate\Support\Facades\Cache;
-
-/**
- * A resolver stub that always answers with the given set.
- */
-function resolverFor(IconSet $set): IconSetResolverContract
-{
-    $resolver = Mockery::mock(IconSetResolverContract::class);
-    $resolver->shouldReceive('resolve')->andReturn($set);
-
-    return $resolver;
-}
-
-/**
- * An icon entry for one name, shaped like the finder returns it.
- *
- * @return array{icons: array<string, array{body: string}>, aliases: array<string, never>, defaults: array<string, never>}
- */
-function iconEntry(string $name): array
-{
-    return ['icons' => [$name => ['body' => '<path />']], 'aliases' => [], 'defaults' => []];
-}
 
 it('covers cache repository traits getters and setters', function () {
     config()->set('iconify-api.cache_store', 'array');
@@ -236,7 +213,7 @@ it('serves an icon with a hashed key from the cache instead of the finder', func
     $finder = Mockery::mock(IconFinder::class);
     $finder->shouldReceive('find')->once()->with('hand-authored', [$name])->andReturn([$name => $entry]);
 
-    $cached = new IconFinderCached($finder, new CacheRepository, resolverFor(fakeIconSet('hand-authored')));
+    $cached = new IconFinderCached($finder, new CacheRepository, fixedResolver(fakeIconSet('hand-authored')));
 
     expect($cached->find('hand-authored', [$name]))->toBe([$name => $entry]);
 
@@ -370,13 +347,41 @@ it('reads every entry back when the app forbids cached objects', function () {
     $repo = new CacheRepository;
     $set = fakeIconSet();
 
-    $repo->setIcon($set, 'home', iconEntry('home'));
-    $repo->setIconSetInfo($set, ['prefix' => 'mdi', 'name' => 'Material']);
-    $repo->setIconSetInfoSummary($set, ['prefix' => 'mdi', 'lastModified' => 1]);
+    try {
+        $repo->setIcon($set, 'home', iconEntry('home'));
+        $repo->setIconSetInfo($set, ['prefix' => 'mdi', 'name' => 'Material']);
+        $repo->setIconSetInfoSummary($set, ['prefix' => 'mdi', 'lastModified' => 1]);
 
-    expect($repo->getIcons($set, ['home'])['found'])->toBe(['home' => iconEntry('home')])
-        ->and($repo->getIconSetInfo($set))->toBe(['prefix' => 'mdi', 'name' => 'Material'])
-        ->and($repo->getIconSetInfoSummary($set))->toBe(['prefix' => 'mdi', 'lastModified' => 1]);
+        expect($repo->getIcons($set, ['home'])['found'])->toBe(['home' => iconEntry('home')])
+            ->and($repo->getIconSetInfo($set))->toBe(['prefix' => 'mdi', 'name' => 'Material'])
+            ->and($repo->getIconSetInfoSummary($set))->toBe(['prefix' => 'mdi', 'lastModified' => 1]);
+    } finally {
+        Cache::store('file')->clear();
+    }
+});
 
-    Cache::store('file')->clear();
+it('raises the same exception for a bad found_cache_ttl as for a bad not_found_cache_ttl', function (string $key, array $entry) {
+    config()->set('iconify-api.cache_store', 'array');
+    config()->set($key, 'abc');
+
+    expect(fn () => (new CacheRepository)->setIcon(fakeIconSet(), 'home', $entry))
+        ->toThrow(InvalidArgumentException::class);
+})->with([
+    'found' => ['iconify-api.found_cache_ttl', ['icons' => ['home' => ['body' => '<path />']], 'aliases' => [], 'defaults' => []]],
+    'not found' => ['iconify-api.not_found_cache_ttl', ['icons' => [], 'aliases' => [], 'defaults' => [], 'not_found' => ['home']]],
+]);
+
+it('reads not_found_cache_ttl on every write, not once when the repository is built', function () {
+    config()->set('iconify-api.cache_store', 'array');
+    config()->set('iconify-api.not_found_cache_ttl', 0);
+    $repo = new CacheRepository;
+    $miss = ['icons' => [], 'aliases' => [], 'defaults' => [], 'not_found' => ['junk']];
+
+    $repo->setIcon(fakeIconSet(), 'junk', $miss);
+    expect(cachedKeys())->toBe([]);
+
+    config()->set('iconify-api.not_found_cache_ttl', 300);
+    $repo->setIcon(fakeIconSet(), 'junk', $miss);
+
+    expect(cachedKeys())->toHaveCount(1);
 });

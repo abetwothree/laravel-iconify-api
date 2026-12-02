@@ -2,12 +2,15 @@
 
 declare(strict_types=1);
 
+use AbeTwoThree\LaravelIconifyApi\IconSets\Contracts\IconSetResolver as IconSetResolverContract;
 use AbeTwoThree\LaravelIconifyApi\IconSets\IconSet;
 use AbeTwoThree\LaravelIconifyApi\IconSets\IconSetLayout;
+use AbeTwoThree\LaravelIconifyApi\IconSets\IconSetNotFoundException;
 use AbeTwoThree\LaravelIconifyApi\Tests\TestCase;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\File;
 
 uses(TestCase::class)->afterEach(fn () => removeTemporaryDirectories())->in(__DIR__);
 
@@ -25,6 +28,72 @@ function nodeModulesPath(): string
 function fakeIconSet(string $prefix = 'mdi', string $version = '1.0.0', string $source = 'npm-icon-sets'): IconSet
 {
     return new IconSet($prefix, IconSetLayout::Split, '/dev/null', '/dev/null', $source, $version);
+}
+
+/**
+ * A resolver that knows exactly one set and throws for every other prefix.
+ */
+function fixedResolver(IconSet $set): IconSetResolverContract
+{
+    return new class($set) implements IconSetResolverContract
+    {
+        public function __construct(private readonly IconSet $set) {}
+
+        /**
+         * Answers with the set for its own prefix, and throws for any other.
+         */
+        public function resolve(string $prefix): IconSet
+        {
+            return $prefix === $this->set->prefix ? $this->set : throw IconSetNotFoundException::forPrefix($prefix);
+        }
+
+        /**
+         * Lists the one prefix this resolver knows.
+         *
+         * @return list<string>
+         */
+        public function prefixes(): array
+        {
+            return [$this->set->prefix];
+        }
+    };
+}
+
+/**
+ * An icon entry for one name, shaped like the finder returns it.
+ *
+ * @return array{icons: array<string, array{body: string}>, aliases: array<string, never>, defaults: array<string, never>}
+ */
+function iconEntry(string $name): array
+{
+    return ['icons' => [$name => ['body' => '<path />']], 'aliases' => [], 'defaults' => []];
+}
+
+/**
+ * The cache token of the installed set for a prefix, as the cached finders derive it.
+ */
+function tokenFor(string $prefix): string
+{
+    return app(IconSetResolverContract::class)->resolve($prefix)->cacheToken();
+}
+
+/**
+ * Writes `@iconify-json/brand` under a root folder, with one `star` icon whose body is the given path data.
+ */
+function writeBrandSet(string $root, string $pathData, string $version): void
+{
+    $directory = $root.'/@iconify-json/brand';
+    File::ensureDirectoryExists($directory);
+    file_put_contents($directory.'/icons.json', json_encode([
+        'prefix' => 'brand',
+        'lastModified' => 1,
+        'icons' => ['star' => ['body' => '<path d="'.$pathData.'"/>']],
+        'aliases' => [],
+        'width' => 24,
+        'height' => 24,
+    ], JSON_THROW_ON_ERROR));
+    file_put_contents($directory.'/info.json', '{}');
+    file_put_contents($directory.'/package.json', json_encode(['version' => $version], JSON_THROW_ON_ERROR));
 }
 
 /**

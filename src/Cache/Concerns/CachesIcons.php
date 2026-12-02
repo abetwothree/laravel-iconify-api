@@ -76,8 +76,10 @@ trait CachesIcons
         $key = $this->iconKey($set, $icon);
 
         if (($iconData['not_found'] ?? []) !== []) {
-            if ($this->notFoundTtl > 0) {
-                Cache::store($this->store)->put($key, $iconData, $this->notFoundTtl);
+            $notFoundTtl = $this->ttlSeconds('iconify-api.not_found_cache_ttl', 300);
+
+            if ($notFoundTtl > 0) {
+                Cache::store($this->store)->put($key, $iconData, $notFoundTtl);
             }
 
             return;

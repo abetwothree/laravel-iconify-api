@@ -2,16 +2,7 @@
 
 declare(strict_types=1);
 
-use AbeTwoThree\LaravelIconifyApi\IconSets\Contracts\IconSetResolver as IconSetResolverContract;
 use Illuminate\Support\Facades\Cache;
-
-/**
- * The cache token of the installed set, as the cached finders derive it.
- */
-function tokenFor(string $prefix): string
-{
-    return app(IconSetResolverContract::class)->resolve($prefix)->cacheToken();
-}
 
 beforeEach(function () {
     config()->set('cache.default', 'array');
