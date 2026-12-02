@@ -8,6 +8,7 @@ use AbeTwoThree\LaravelIconifyApi\IconSets\IconSetNotFoundException;
 use AbeTwoThree\LaravelIconifyApi\IconSets\IconSetResolver;
 use AbeTwoThree\LaravelIconifyApi\Tests\Fixtures\Composer\FakeInstalledPackages;
 use AbeTwoThree\LaravelIconifyApi\Tests\Fixtures\Sources\FixedIconSetSource;
+use AbeTwoThree\LaravelIconifyApi\Tests\Fixtures\Sources\MislabelledIconSetSource;
 use Illuminate\Filesystem\Filesystem;
 
 it('uses the default order', function () {
@@ -203,4 +204,22 @@ it('ships the four default sources in order', function () {
 
     expect(array_column($config['sources'], 'source'))
         ->toBe(['npm-icon-sets', 'npm-collection', 'composer-icon-sets', 'composer-collection']);
+});
+
+it('treats a set whose prefix differs from the one asked for as a miss and tries the next source', function (string $returned) {
+    $root = temporaryDirectory();
+    writeSplitSet($root, 'brand');
+    useIconSources([
+        ['source' => MislabelledIconSetSource::class, 'returns' => $returned],
+        ['source' => 'path', 'path' => $root],
+    ]);
+    $resolver = app(IconSetResolverContract::class);
+
+    expect($resolver->resolve('brand')->source)->toBe('path');
+})->with(['another prefix' => 'other', 'a prefix with a colon' => 'brand:x']);
+
+it('throws when the only source answers with a different prefix', function () {
+    useIconSources([['source' => MislabelledIconSetSource::class, 'returns' => 'other']]);
+
+    expect(fn () => app(IconSetResolverContract::class)->resolve('brand'))->toThrow(IconSetNotFoundException::class);
 });

@@ -63,7 +63,8 @@ class IconSetResolver implements IconSetResolverContract
         foreach ($this->sources() as $source) {
             $set = $source->find($prefix);
 
-            if ($set !== null) {
+            // A source answering with another prefix would make two sets share cache keys.
+            if ($set !== null && $set->prefix === $prefix) {
                 return $this->resolved[$prefix] = $set;
             }
         }

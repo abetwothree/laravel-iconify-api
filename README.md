@@ -407,7 +407,7 @@ class BrandIconSource implements IconSetSource
 
     public function prefixes(): array
     {
-        return ['brand'];
+        return is_file($this->options['file']) ? ['brand'] : [];
     }
 }
 ```
