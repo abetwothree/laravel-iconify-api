@@ -27,10 +27,10 @@ jobs:
         include:
           - laravel: 13.*
             testbench: 11.*
-            carbon: ^3.0
+            carbon: ^3.13.3
           - laravel: 12.*
             testbench: 10.*
-            carbon: ^3.0
+            carbon: ^3.13.3
         exclude:
           - php: 8.6
             laravel: 12.*
