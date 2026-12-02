@@ -10,7 +10,7 @@ use Illuminate\Http\Request;
 
 class IconifyIconsController
 {
-    public function show(string $prefix, Request $request): JsonResponse
+    public function show(Request $request, IconDataResponse $dataResponse, string $prefix): JsonResponse
     {
         if (! $request->has('icons')) {
             return response()->json(['error' => 'No icons specified'], 404);
@@ -39,9 +39,6 @@ class IconifyIconsController
                 'error' => "Too many icons requested; the limit is {$limit}",
             ], 400);
         }
-
-        /** @var IconDataResponse $dataResponse */
-        $dataResponse = resolve(IconDataResponse::class);
 
         return response()->json($dataResponse->get($prefix, $icons));
     }

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use AbeTwoThree\LaravelIconifyApi\Components\Icon;
 use AbeTwoThree\LaravelIconifyApi\LaravelIconifyApiServiceProvider;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\File;
@@ -198,4 +199,10 @@ it('supports flip aliases as blade attributes', function () {
 
     expect($svg)->toContain('scale(-1 1)');
     expect($svg)->not->toContain('h-flip=');
+});
+
+it('keeps the rendering service out of the component view data', function () {
+    $component = app()->make(Icon::class, ['name' => 'heroicons:clock']);
+
+    expect($component->data())->not->toHaveKey('renderer')->toHaveKey('name');
 });

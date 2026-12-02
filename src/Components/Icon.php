@@ -14,7 +14,7 @@ use Illuminate\View\ComponentAttributeBag;
 class Icon extends Component
 {
     public function __construct(
-        public IconSvgRenderer $renderer,
+        protected IconSvgRenderer $renderer,
         public string $name,
     ) {}
 
