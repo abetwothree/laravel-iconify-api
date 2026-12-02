@@ -94,12 +94,32 @@ it('covers top-level component disabled branch', function () {
     expect(array_key_exists('inline-disabled-provider-component', $aliases))->toBeFalse();
 });
 
-it('registers the svg support services as singletons', function () {
-    expect(app(SvgIdReplacer::class))
-        ->toBe(app(SvgIdReplacer::class));
+it('binds the icon services even when the package is disabled', function () {
+    config()->set('iconify-api.enabled', false);
+    app()->offsetUnset(IconFinderContract::class);
 
-    expect(app(IconifySvgBuilder::class))
-        ->toBe(app(IconifySvgBuilder::class));
+    app()->register(LaravelIconifyApiServiceProvider::class, force: true);
+
+    expect(app(IconFinderContract::class))->toBeInstanceOf(IconFinderCached::class);
+});
+
+it('picks cached or plain finders when they are resolved, not when the provider boots', function () {
+    config()->set('iconify-api.cache_store', '');
+    expect(app(IconFinderContract::class))->toBeInstanceOf(IconFinder::class);
+
+    config()->set('iconify-api.cache_store', 'array');
+    expect(app(IconFinderContract::class))->toBeInstanceOf(IconFinderCached::class);
+});
+
+it('gives each request its own svg id counter', function () {
+    $replacer = app(SvgIdReplacer::class);
+
+    expect(app(SvgIdReplacer::class))->toBe($replacer)
+        ->and(app(IconifySvgBuilder::class))->toBe(app(IconifySvgBuilder::class));
+
+    app()->forgetScopedInstances();
+
+    expect(app(SvgIdReplacer::class))->not->toBe($replacer);
 });
 
 it('binds the cached finders when the cache store name is falsy as a string', function () {

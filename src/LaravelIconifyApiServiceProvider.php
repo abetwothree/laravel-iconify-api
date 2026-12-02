@@ -19,6 +19,7 @@ use AbeTwoThree\LaravelIconifyApi\Icons\IconSetsFileFinder;
 use AbeTwoThree\LaravelIconifyApi\Icons\IconSetsFileFinderCached;
 use AbeTwoThree\LaravelIconifyApi\Icons\Support\IconifySvgBuilder;
 use AbeTwoThree\LaravelIconifyApi\Icons\Support\SvgIdReplacer;
+use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\Facades\Blade;
 use RuntimeException;
 use Spatie\LaravelPackageTools\Commands\InstallCommand;
@@ -33,8 +34,9 @@ class LaravelIconifyApiServiceProvider extends PackageServiceProvider
             return $this;
         }
 
-        /** @phpstan-ignore-next-line */
-        return parent::boot();
+        parent::boot();
+
+        return $this;
     }
 
     public function configurePackage(Package $package): void
@@ -55,6 +57,11 @@ class LaravelIconifyApiServiceProvider extends PackageServiceProvider
             });
     }
 
+    public function packageRegistered(): void
+    {
+        $this->registerServicesBindings();
+    }
+
     public function packageBooted(): void
     {
         $this->checkRemovedHelperConfig();
@@ -64,8 +71,6 @@ class LaravelIconifyApiServiceProvider extends PackageServiceProvider
         if (config()->boolean('iconify-api.inline.enabled', true)) {
             $this->registerIconComponent();
         }
-
-        $this->registerServicesBindings();
     }
 
     /**
@@ -120,44 +125,18 @@ class LaravelIconifyApiServiceProvider extends PackageServiceProvider
     protected function registerServicesBindings(): void
     {
         // Iconify keeps its ID counter in module scope for the lifetime of the page
-        // (packages/utils/src/svg/id.ts:23). A shared instance is what stops two
-        // icons on the same response from emitting the same element ids.
-        $this->app->singleton(SvgIdReplacer::class);
-        $this->app->singleton(IconifySvgBuilder::class);
+        // (packages/utils/src/svg/id.ts:23). One instance per request stops two icons
+        // on the same response from emitting the same element ids, and scoped() drops
+        // it between requests so a long-lived Octane worker starts each page at zero.
+        $this->app->scoped(SvgIdReplacer::class);
+        $this->app->scoped(IconifySvgBuilder::class);
 
-        $store = LaravelIconifyApi::cacheStore();
-
-        $this->app->bind(IconSetsFileFinderContract::class, function ($app) use ($store) {
-            if ($store !== '') {
-                return resolve(IconSetsFileFinderCached::class);
-            }
-
-            return resolve(IconSetsFileFinder::class);
-        });
-
-        $this->app->bind(IconFinderContract::class, function ($app) use ($store) {
-            if ($store !== '') {
-                return resolve(IconFinderCached::class);
-            }
-
-            return resolve(IconFinder::class);
-        });
-
-        $this->app->bind(IconSetInfoSummaryFinderContract::class, function ($app) use ($store) {
-            if ($store !== '') {
-                return resolve(IconSetInfoSummaryFinderCached::class);
-            }
-
-            return resolve(IconSetInfoSummaryFinder::class);
-        });
-
-        $this->app->bind(IconSetInfoFinderContract::class, function ($app) use ($store) {
-            if ($store !== '') {
-                return resolve(IconSetInfoFinderCached::class);
-            }
-
-            return resolve(IconSetInfoFinder::class);
-        });
+        // The cache store is read when a finder is resolved, not captured at register
+        // time, so a config change after boot still picks the right implementation.
+        $this->bindFinder(IconSetsFileFinderContract::class, IconSetsFileFinderCached::class, IconSetsFileFinder::class);
+        $this->bindFinder(IconFinderContract::class, IconFinderCached::class, IconFinder::class);
+        $this->bindFinder(IconSetInfoSummaryFinderContract::class, IconSetInfoSummaryFinderCached::class, IconSetInfoSummaryFinder::class);
+        $this->bindFinder(IconSetInfoFinderContract::class, IconSetInfoFinderCached::class, IconSetInfoFinder::class);
     }
 
     protected function registerIconComponent(): void
@@ -191,5 +170,17 @@ class LaravelIconifyApiServiceProvider extends PackageServiceProvider
         $aliases = $bladeCompiler->getClassComponentAliases();
 
         return array_key_exists($name, $aliases);
+    }
+
+    /**
+     * @param  class-string  $contract
+     * @param  class-string  $cached
+     * @param  class-string  $plain
+     */
+    private function bindFinder(string $contract, string $cached, string $plain): void
+    {
+        $this->app->bind($contract, fn (Application $app) => $app->make(
+            LaravelIconifyApi::cacheStore() !== '' ? $cached : $plain
+        ));
     }
 }

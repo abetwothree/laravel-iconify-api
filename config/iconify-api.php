@@ -103,9 +103,9 @@ return [
     | the icon() helper, the namespaced AbeTwoThree\LaravelIconifyApi\icon()
     | function, LaravelIconifyApi::icon() or the <x-icon> Blade component.
     |
-    | The helpers and the facade are always available while the package is
-    | enabled (`iconify-api.enabled`, `ICONIFY_API_ENABLED`). `enabled` and
-    | `component` only control the Blade component. `defaults` apply to every
+    | The helpers and the facade are always available. `iconify-api.enabled`
+    | (`ICONIFY_API_ENABLED`) turns off the API routes, `@iconify` and
+    | `<x-icon>`. `enabled` and `component` only control the Blade component. `defaults` apply to every
     | one of them and support any SVG attribute (for example class, data-*,
     | style) as well as any render option (width, height, rotate, flip,
     | inline, color).

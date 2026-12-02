@@ -134,6 +134,8 @@ In Blade:
 
 `@use('function …')` needs Laravel 12.11 or later. All three entry points return a raw SVG string, so Blade must print it with `{!! !!}`. `{{ }}` would escape the markup.
 
+The helpers and the facade are always available. `iconify-api.enabled` turns off the API routes, `@iconify` and `<x-icon>`.
+
 They are plain autoloaded code, so PHPStan and your IDE find them without stubs.
 
 Apply SVG attributes:
@@ -360,6 +362,12 @@ The MVP of this package was to provide an API for on demand icons in your Larave
 
 Version 2.0 requires Laravel 13.45 or later, or Laravel 12.x, and PHP 8.4 or later. Upgrade Laravel before you upgrade this package. PHP 8.6 needs Laravel 13.45 or later.
 
+### `enabled = false` no longer breaks `icon()`
+
+The package bound its services at boot, and `iconify-api.enabled => false` skips boot, so `icon()` and the facade threw a `BindingResolutionException`. The services are now bound at register time and stay bound when the package is disabled. `iconify-api.enabled` still turns off the API routes, `@iconify` and `<x-icon>`.
+
+The SVG id counter is now scoped to the request, so a long-lived Octane worker starts each page at zero instead of carrying the counter across pages.
+
 ## Upgrading to 1.6
 
 Entries are ordered by how many apps they affect.
@@ -384,7 +392,7 @@ If you renamed the helper, write the wrapper from [Using a different helper name
 
 ### `inline.enabled = false` no longer turns off `icon()`
 
-Before, `inline.enabled => false` removed the helper. Now `icon()`, the namespaced function and the facade are always available while the package is enabled (`iconify-api.enabled`, `ICONIFY_API_ENABLED`), and `inline.enabled` only controls the Blade component. To stop using the helpers, stop calling them.
+Before, `inline.enabled => false` removed the helper. Now `icon()`, the namespaced function and the facade are always available, and `inline.enabled` only controls the Blade component. To stop using the helpers, stop calling them.
 
 ### Your own global `icon()` now loses to the package's
 
