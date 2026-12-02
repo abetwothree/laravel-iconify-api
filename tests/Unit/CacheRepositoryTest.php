@@ -236,24 +236,33 @@ it('hashes an icon key the store prefix would push past the cache key limit', fu
     // 60 bytes of store prefix and 193 of key would make 253, over memcached's 250.
     expect(cachedKeys('prefixed'))->toBe(['iconify-icons:h:'.hash('sha256', $written.$long), $written.'home'])
         ->and(array_keys($repo->getIcons($set, [$long, 'home'])['found']))->toBe([$long, 'home']);
+
+    foreach (cachedKeys('prefixed') as $key) {
+        expect(strlen(str_repeat('p', 60).$key))->toBeLessThanOrEqual(250);
+    }
 });
 
 it('hashes icon set metadata keys the store prefix would push past the cache key limit', function () {
-    usePrefixedArrayStore(210);
+    usePrefixedArrayStore(60);
 
     $repo = new CacheRepository;
-    $set = fakeIconSet();
-    $repo->setIconSetInfo($set, ['name' => 'Material Design Icons']);
-    $repo->setIconSetInfoSummary($set, ['name' => 'Material Design Icons', 'total' => 1]);
-    $written = 'iconify-icons:mdi:'.$set->cacheToken().':meta:';
+    $prefix = str_repeat('x', 150);
+    $set = fakeIconSet($prefix);
+    $repo->setIconSetInfo($set, ['name' => 'Hand-authored']);
+    $repo->setIconSetInfoSummary($set, ['name' => 'Hand-authored', 'total' => 1]);
+    $written = 'iconify-icons:'.$prefix.':'.$set->cacheToken().':meta:';
 
-    // 210 bytes of store prefix and 44 of info key would make 254, over memcached's 250.
+    // 60 bytes of store prefix and 191 of info key would make 251, over memcached's 250.
     expect(cachedKeys('prefixed'))->toBe([
         'iconify-icons:h:'.hash('sha256', $written.'info'),
         'iconify-icons:h:'.hash('sha256', $written.'summary'),
     ])
-        ->and($repo->getIconSetInfo($set))->toBe(['name' => 'Material Design Icons'])
-        ->and($repo->getIconSetInfoSummary($set))->toBe(['name' => 'Material Design Icons', 'total' => 1]);
+        ->and($repo->getIconSetInfo($set))->toBe(['name' => 'Hand-authored'])
+        ->and($repo->getIconSetInfoSummary($set))->toBe(['name' => 'Hand-authored', 'total' => 1]);
+
+    foreach (cachedKeys('prefixed') as $key) {
+        expect(strlen(str_repeat('p', 60).$key))->toBeLessThanOrEqual(250);
+    }
 });
 
 it('serves an icon with a hashed key from the cache instead of the finder', function () {

@@ -23,6 +23,11 @@ trait BoundsCacheKeys
      * The hash covers the whole key, so each key that needs one gets its own. After the
      * cache prefix the hashed form has two segments and every written key at least four,
      * so the two cannot meet.
+     *
+     * The hashed form is `cache_key_prefix` plus 66 bytes, so it fits whenever the store
+     * prefix and `cache_key_prefix` together leave that much room. A configuration that
+     * leaves less has no key that fits, Laravel's own included, and is left to fail the
+     * way the store fails: memcached misses, the `database` store throws.
      */
     protected function boundedKey(string $key): string
     {
