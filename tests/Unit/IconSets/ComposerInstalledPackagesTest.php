@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use AbeTwoThree\LaravelIconifyApi\IconSets\ComposerInstalledPackages;
+use Composer\InstalledVersions;
 
 it('lists installed iconify-set packages once each', function () {
     $names = (new ComposerInstalledPackages)->packagesOfType('iconify-set');
@@ -13,9 +14,12 @@ it('lists installed iconify-set packages once each', function () {
 
 it('resolves an install path and a version', function () {
     $packages = new ComposerInstalledPackages;
+    $pretty = (string) InstalledVersions::getPrettyVersion('iconify-set/heroicons');
+    $reference = InstalledVersions::getReference('iconify-set/heroicons');
+    $expected = is_string($reference) && $reference !== '' ? $pretty.'@'.$reference : $pretty;
 
     expect($packages->installPath('iconify-set/heroicons').'/icons.json')->toBeFile()
-        ->and($packages->version('iconify-set/heroicons'))->toMatch('/^\d+\.\d+\.\d+(@\S+)?$/');
+        ->and($packages->version('iconify-set/heroicons'))->toBe($expected);
 });
 
 it('returns null for a package that is not installed', function () {

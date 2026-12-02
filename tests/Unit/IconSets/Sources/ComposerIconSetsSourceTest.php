@@ -122,3 +122,13 @@ it('versions a set by its modified time when composer reports no version', funct
 
     expect((new ComposerIconSetsSource($packages))->find('unversioned')?->version)->toBe('mtime:1700000000');
 });
+
+it('keeps scanning past a broken package that shares a prefix with a good one', function () {
+    $source = iconSetsSourceFor([
+        'acme/glyphs' => ['info' => '{}', 'icons' => false],
+        'other/glyphs' => ['info' => '{"prefix":"glyphs"}'],
+    ]);
+
+    expect($source->prefixes())->toBe(['glyphs'])
+        ->and(normalisePath((string) $source->find('glyphs')?->iconsFile))->toContain('/other/glyphs/icons.json');
+});

@@ -20,11 +20,22 @@ trait ReadsIconSetFolders
      */
     protected function packageVersion(string $packageJson, string $fallbackFile): string
     {
-        $contents = is_file($packageJson) ? @file_get_contents($packageJson) : false;
-        $decoded = is_string($contents) ? json_decode($contents, true) : null;
-        $version = is_array($decoded) ? ($decoded['version'] ?? null) : null;
+        $version = $this->readJsonFile($packageJson)['version'] ?? null;
 
         return is_string($version) && $version !== '' ? $version : $this->modifiedTimeVersion($fallbackFile);
+    }
+
+    /**
+     * Reads a JSON file into an array, or null when it is missing, unreadable, malformed or not an object or list.
+     *
+     * @return array<mixed>|null
+     */
+    protected function readJsonFile(string $file): ?array
+    {
+        $contents = is_file($file) ? @file_get_contents($file) : false;
+        $decoded = is_string($contents) ? json_decode($contents, true) : null;
+
+        return is_array($decoded) ? $decoded : null;
     }
 
     /**
@@ -93,22 +104,24 @@ trait ReadsIconSetFolders
      *
      * The version is `$version` when given, else from `$packageJson`, else the modified time of `icons.json`.
      */
-    protected function splitSet(string $folder, string $prefix, string $source, ?string $packageJson = null, ?string $version = null): ?IconSet
-    {
+    protected function splitSet(
+        string $folder,
+        string $prefix,
+        string $source,
+        ?string $packageJson = null,
+        ?string $version = null,
+    ): ?IconSet {
         $iconsFile = $folder.'/icons.json';
 
         if (! is_file($iconsFile)) {
             return null;
         }
 
-        return new IconSet(
-            $prefix,
-            IconSetLayout::Split,
-            $iconsFile,
-            $folder.'/info.json',
-            $source,
-            $version ?? ($packageJson === null ? $this->modifiedTimeVersion($iconsFile) : $this->packageVersion($packageJson, $iconsFile)),
-        );
+        $version ??= $packageJson === null
+            ? $this->modifiedTimeVersion($iconsFile)
+            : $this->packageVersion($packageJson, $iconsFile);
+
+        return new IconSet($prefix, IconSetLayout::Split, $iconsFile, $folder.'/info.json', $source, $version);
     }
 
     /**
@@ -116,20 +129,22 @@ trait ReadsIconSetFolders
      *
      * The version is `$version` when given, else from `$packageJson`, else the modified time of the file.
      */
-    protected function combinedSet(string $file, string $prefix, string $source, ?string $packageJson = null, ?string $version = null): ?IconSet
-    {
+    protected function combinedSet(
+        string $file,
+        string $prefix,
+        string $source,
+        ?string $packageJson = null,
+        ?string $version = null,
+    ): ?IconSet {
         if (! is_file($file)) {
             return null;
         }
 
-        return new IconSet(
-            $prefix,
-            IconSetLayout::Combined,
-            $file,
-            $file,
-            $source,
-            $version ?? ($packageJson === null ? $this->modifiedTimeVersion($file) : $this->packageVersion($packageJson, $file)),
-        );
+        $version ??= $packageJson === null
+            ? $this->modifiedTimeVersion($file)
+            : $this->packageVersion($packageJson, $file);
+
+        return new IconSet($prefix, IconSetLayout::Combined, $file, $file, $source, $version);
     }
 
     /**

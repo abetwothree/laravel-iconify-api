@@ -35,8 +35,13 @@ class ComposerIconSetsSource implements IconSetSource
         }
 
         foreach ($this->packages->packagesOfType(self::PACKAGE_TYPE) as $package) {
-            if ($this->packagePrefix($package) === $prefix) {
-                return $this->setFor($package, $prefix);
+            $path = $this->packages->installPath($package);
+            $set = $path !== null && $this->packagePrefix($package, $path) === $prefix
+                ? $this->splitSet($path, $prefix, self::NAME, version: $this->packages->version($package))
+                : null;
+
+            if ($set !== null) {
+                return $set;
             }
         }
 
@@ -53,10 +58,10 @@ class ComposerIconSetsSource implements IconSetSource
         $prefixes = [];
 
         foreach ($this->packages->packagesOfType(self::PACKAGE_TYPE) as $package) {
-            $prefix = $this->packagePrefix($package);
+            $path = $this->packages->installPath($package);
 
-            if ($this->setFor($package, $prefix) !== null) {
-                $prefixes[] = $prefix;
+            if ($path !== null && is_file($path.'/icons.json')) {
+                $prefixes[] = $this->packagePrefix($package, $path);
             }
         }
 
@@ -80,12 +85,9 @@ class ComposerIconSetsSource implements IconSetSource
     /**
      * The prefix in a package's `info.json`, else the part of the package name after the vendor.
      */
-    protected function packagePrefix(string $package): string
+    protected function packagePrefix(string $package, string $path): string
     {
-        $path = $this->packages->installPath($package);
-        $contents = $path === null || ! is_file($path.'/info.json') ? false : @file_get_contents($path.'/info.json');
-        $info = is_string($contents) ? json_decode($contents, true) : null;
-        $prefix = is_array($info) ? ($info['prefix'] ?? null) : null;
+        $prefix = $this->readJsonFile($path.'/info.json')['prefix'] ?? null;
 
         return is_string($prefix) && $prefix !== '' ? $prefix : substr($package, (int) strrpos($package, '/') + 1);
     }
