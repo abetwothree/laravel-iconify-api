@@ -73,7 +73,7 @@ class IconSetResolver implements IconSetResolverContract
     }
 
     /**
-     * Lists the safe prefixes of every source, read fresh so a set installed mid-request shows up.
+     * Lists the safe prefixes of every source. Not memoised here; a source may memoise its own scan per request.
      *
      * @return list<string>
      */

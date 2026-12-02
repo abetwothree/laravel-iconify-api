@@ -60,7 +60,7 @@ trait ReadsIconSetFolders
     }
 
     /**
-     * Lists the basenames of the `*.json` files directly in a directory, dot files included since `find()` accepts them.
+     * Lists the basenames of the `*.json` files directly in a directory, dot files too, as `find()` accepts them.
      *
      * @return list<string>
      */
@@ -80,7 +80,7 @@ trait ReadsIconSetFolders
     }
 
     /**
-     * Lists the folders directly in a directory that hold an `icons.json`, dot folders included since `find()` accepts them.
+     * Lists the folders directly in a directory that hold an `icons.json`, dot folders too, as `find()` accepts them.
      *
      * @return list<string>
      */

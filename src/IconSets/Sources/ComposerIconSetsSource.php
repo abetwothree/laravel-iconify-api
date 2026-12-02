@@ -74,11 +74,9 @@ class ComposerIconSetsSource implements IconSetSource
     }
 
     /**
-     * Builds the set for one package, or null when it is not an installed `iconify-set`, holds no `icons.json`, or
-     * names another prefix.
+     * Builds one `iconify-set` package's set, or null when it is missing, has no `icons.json` or names another prefix.
      *
-     * The type and prefix rules are the ones `prefixes()` lists by, so this shortcut never finds a set the listing
-     * leaves out, and a package `info.json` renames is found under its new name only.
+     * Uses the type and prefix rules `prefixes()` lists by, so this shortcut never finds a set the listing leaves out.
      */
     protected function setFor(string $package, string $prefix): ?IconSet
     {
@@ -96,11 +94,9 @@ class ComposerIconSetsSource implements IconSetSource
     }
 
     /**
-     * Builds a package's set, versioned by the package name and its Composer version.
+     * Builds a package's set, versioned by package name and Composer version, else `icons.json`'s modified time.
      *
-     * The name keeps another package that takes over the prefix at the same version, or with no version at all,
-     * from sharing cache entries with the one it replaced. Without a Composer version, `icons.json`'s modified
-     * time stands in.
+     * The name stops a package that takes over the prefix at the same version from reusing the old cache entries.
      */
     protected function packageSet(string $package, string $path, string $prefix): ?IconSet
     {

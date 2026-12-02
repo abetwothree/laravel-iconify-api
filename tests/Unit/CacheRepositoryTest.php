@@ -213,6 +213,9 @@ function usePrefixedArrayStore(int $prefixBytes): void
             parent::__construct();
         }
 
+        /**
+         * Reports a store prefix of the chosen length.
+         */
         public function getPrefix(): string
         {
             return str_repeat('p', $this->prefixBytes);

@@ -51,11 +51,10 @@ class PathSource implements IconSetSource
     }
 
     /**
-     * Versions a set by its files' modified times and by where its icons file is.
+     * Versions a set by its files' modified times and its icons file's location.
      *
-     * Every path source shares one source name, so without the location two folders, or a folder and a file,
-     * serving one prefix at the same modified times would share cache entries. Package sources leave the
-     * location out on purpose: a deploy into a fresh release folder must not empty their caches.
+     * All path sources share one source name, so the location keeps two folders serving one prefix apart.
+     * Package sources leave it out so a deploy into a fresh release folder keeps their caches.
      */
     protected function locatedVersion(string $iconsFile, string ...$others): string
     {

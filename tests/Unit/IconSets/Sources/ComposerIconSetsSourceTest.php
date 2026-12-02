@@ -174,6 +174,9 @@ it('scans the installed packages once per source instance', function () {
     $root = temporaryDirectory();
     $packages = new class extends FakeInstalledPackages
     {
+        /**
+         * Starts with no packages installed.
+         */
         public function __construct()
         {
             parent::__construct([]);

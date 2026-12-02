@@ -91,9 +91,6 @@ trait CachesIcons
      *
      * The set token retires entries of another version or source, the shape version retires
      * older entry shapes, and `2s` keeps entries cached under `reject_unsafe_bodies` apart.
-     *
-     * A key the store prefix would push past the cache key limit is hashed whole; see
-     * `BoundsCacheKeys::boundedKey()`.
      */
     protected function iconKey(IconSet $set, string $icon): string
     {
