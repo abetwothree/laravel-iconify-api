@@ -19,8 +19,12 @@ if ($domain !== null) {
 $routes
     ->middleware(config()->array('iconify-api.api_middleware', []))
     ->group(function (): void {
-        Route::get('/{set}/icons.json', [IconifyIconsController::class, 'show'])->name('iconify-api.set-icons-json.show');
-        Route::get('/{set}.json', [IconifyIconsController::class, 'show'])->name('iconify-api.set-json.show');
-        Route::get('/collections', [IconifyCollectionsController::class, 'index'])->name('iconify-api.collections.index');
-        Route::get('/collection', [IconifyCollectionsController::class, 'show'])->name('iconify-api.collections.show');
+        Route::get('/{set}/icons.json', [IconifyIconsController::class, 'show'])
+            ->name('iconify-api.set-icons-json.show');
+        Route::get('/{set}.json', [IconifyIconsController::class, 'show'])
+            ->name('iconify-api.set-json.show');
+        Route::get('/collections', [IconifyCollectionsController::class, 'index'])
+            ->name('iconify-api.collections.index');
+        Route::get('/collection', [IconifyCollectionsController::class, 'show'])
+            ->name('iconify-api.collections.show');
     });
