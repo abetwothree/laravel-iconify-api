@@ -45,9 +45,7 @@ class ComposerIconSetsSource implements IconSetSource
         }
 
         foreach ($this->installed() as $entry) {
-            $set = $entry['prefix'] === $prefix
-                ? $this->splitSet($entry['path'], $prefix, self::NAME, version: $this->packages->version($entry['package']))
-                : null;
+            $set = $entry['prefix'] === $prefix ? $this->packageSet($entry['package'], $entry['path'], $prefix) : null;
 
             if ($set !== null) {
                 return $set;
@@ -76,19 +74,39 @@ class ComposerIconSetsSource implements IconSetSource
     }
 
     /**
-     * Builds the set for one package, or null when it is not installed, holds no `icons.json`, or names another prefix.
+     * Builds the set for one package, or null when it is not an installed `iconify-set`, holds no `icons.json`, or
+     * names another prefix.
      *
-     * The prefix rule is the one `prefixes()` lists by, so a package `info.json` renames is found under its new name only.
+     * The type and prefix rules are the ones `prefixes()` lists by, so this shortcut never finds a set the listing
+     * leaves out, and a package `info.json` renames is found under its new name only.
      */
     protected function setFor(string $package, string $prefix): ?IconSet
     {
+        if (! in_array($package, $this->packages->packagesOfType(self::PACKAGE_TYPE), true)) {
+            return null;
+        }
+
         $path = $this->packages->installPath($package);
 
         if ($path === null || $this->packagePrefix($package, $path) !== $prefix) {
             return null;
         }
 
-        return $this->splitSet($path, $prefix, self::NAME, version: $this->packages->version($package));
+        return $this->packageSet($package, $path, $prefix);
+    }
+
+    /**
+     * Builds a package's set, versioned by the package name and its Composer version.
+     *
+     * The name keeps another package that takes over the prefix at the same version, or with no version at all,
+     * from sharing cache entries with the one it replaced. Without a Composer version, `icons.json`'s modified
+     * time stands in.
+     */
+    protected function packageSet(string $package, string $path, string $prefix): ?IconSet
+    {
+        $version = $this->packages->version($package) ?? $this->modifiedTimeVersion($path.'/icons.json');
+
+        return $this->splitSet($path, $prefix, self::NAME, version: $package.' '.$version);
     }
 
     /**

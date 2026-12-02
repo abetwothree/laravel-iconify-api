@@ -56,7 +56,7 @@ it('finds a real iconify-set package', function () {
         ->and(normalisePath($set->iconsFile))->toContain('/iconify-set/heroicons/icons.json')
         ->and(normalisePath($set->infoFile))->toContain('/iconify-set/heroicons/info.json')
         ->and($set->source)->toBe('composer-icon-sets')
-        ->and($set->version)->toBe($installed->version('iconify-set/heroicons'));
+        ->and($set->version)->toBe('iconify-set/heroicons '.$installed->version('iconify-set/heroicons'));
 });
 
 it('does not find a set no package provides', fn () => expect((new ComposerIconSetsSource(new ComposerInstalledPackages))->find('mdi'))->toBeNull());
@@ -65,7 +65,7 @@ it('finds a third-party package by the prefix in its info file', function () {
     $source = iconSetsSourceFor(['acme/brand-icons' => ['info' => '{"prefix":"brand"}']]);
 
     expect($source->find('brand')?->prefix)->toBe('brand')
-        ->and($source->find('brand')?->version)->toBe('1.0.0@abc')
+        ->and($source->find('brand')?->version)->toBe('acme/brand-icons 1.0.0@abc')
         ->and($source->find('brand-icons'))->toBeNull();
 });
 
@@ -75,6 +75,29 @@ it('does not take a set by its package name when its info file names another pre
     expect($source->find('foo'))->toBeNull()
         ->and($source->find('bar')?->prefix)->toBe('bar')
         ->and($source->prefixes())->toBe(['bar']);
+});
+
+it('only takes a set by its package name when the package is an iconify-set', function () {
+    $root = temporaryDirectory();
+    $source = new ComposerIconSetsSource(new FakeInstalledPackages([
+        'iconify-set/brand' => ['path' => writeIconSetPackage($root, 'brand', '{}'), 'version' => '1.0.0', 'type' => 'library'],
+    ]));
+
+    expect($source->find('brand'))->toBeNull()
+        ->and($source->prefixes())->toBe([]);
+});
+
+it('gives another package that takes over a prefix at the same version its own cache token', function () {
+    $root = temporaryDirectory();
+    $first = new ComposerIconSetsSource(new FakeInstalledPackages([
+        'iconify-set/foo' => ['path' => writeIconSetPackage($root, 'one', '{"prefix":"foo"}'), 'version' => '1.0.0@abc', 'type' => 'iconify-set'],
+    ]));
+    $second = new ComposerIconSetsSource(new FakeInstalledPackages([
+        'acme/foo-icons' => ['path' => writeIconSetPackage($root, 'two', '{"prefix":"foo"}'), 'version' => '1.0.0@abc', 'type' => 'iconify-set'],
+    ]));
+
+    expect($first->find('foo')?->cacheToken())->not->toBeNull()
+        ->not->toBe($second->find('foo')?->cacheToken());
 });
 
 it('falls back to the package name when info has no prefix', function () {
@@ -134,7 +157,7 @@ it('versions a set by its modified time when composer reports no version', funct
         }
     };
 
-    expect((new ComposerIconSetsSource($packages))->find('unversioned')?->version)->toBe('mtime:1700000000');
+    expect((new ComposerIconSetsSource($packages))->find('unversioned')?->version)->toBe('iconify-set/unversioned mtime:1700000000');
 });
 
 it('keeps scanning past a broken package that shares a prefix with a good one', function () {
