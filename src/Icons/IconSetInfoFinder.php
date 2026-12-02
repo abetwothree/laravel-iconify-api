@@ -8,6 +8,7 @@ use AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconSetInfoFinder as IconSetIn
 use AbeTwoThree\LaravelIconifyApi\IconSets\Contracts\IconSetResolver as IconSetResolverContract;
 use AbeTwoThree\LaravelIconifyApi\IconSets\IconSet;
 use AbeTwoThree\LaravelIconifyApi\IconSets\IconSetLayout;
+use pcrov\JsonReader\Exception as JsonReaderException;
 use pcrov\JsonReader\JsonReader;
 
 /**
@@ -36,9 +37,10 @@ class IconSetInfoFinder implements IconSetInfoFinderContract
     }
 
     /**
-     * Streams the info out of the set: the whole `info.json` for Split, the `info` key for Combined.
+     * Streams the info out of the set: the whole `info.json` for Split, the top-level `info` key for Combined.
      *
-     * A Split set may ship without `info.json`. Its icons still render, so it reports no info rather than failing.
+     * A Split set may ship without `info.json`, or with one that does not parse. Its icons still render,
+     * so it reports no info rather than failing.
      *
      * @return array<array-key, mixed>
      */
@@ -49,15 +51,44 @@ class IconSetInfoFinder implements IconSetInfoFinderContract
         }
 
         $reader = new JsonReader;
-        $reader->open($set->infoFile);
 
         try {
-            $found = $set->layout === IconSetLayout::Split ? $reader->read() : $reader->read('info');
-            $info = $found ? $reader->value() : null;
+            $reader->open($set->infoFile);
+            $info = $set->layout === IconSetLayout::Split ? $this->readRoot($reader) : $this->readTopLevelInfo($reader);
+        } catch (JsonReaderException) {
+            return [];
         } finally {
             $reader->close();
         }
 
         return is_array($info) ? $info : [];
+    }
+
+    /**
+     * Reads the whole document, or null when the file is empty.
+     *
+     * @throws JsonReaderException When the file cannot be read or does not parse.
+     */
+    protected function readRoot(JsonReader $reader): mixed
+    {
+        return $reader->read() ? $reader->value() : null;
+    }
+
+    /**
+     * Reads the `info` key of the root object, or null when it has none.
+     *
+     * An icon or alias may be named `info` too, so a match deeper than the root's own keys is skipped.
+     *
+     * @throws JsonReaderException When the file cannot be read or does not parse.
+     */
+    protected function readTopLevelInfo(JsonReader $reader): mixed
+    {
+        while ($reader->read('info')) {
+            if ($reader->depth() === 1) {
+                return $reader->value();
+            }
+        }
+
+        return null;
     }
 }

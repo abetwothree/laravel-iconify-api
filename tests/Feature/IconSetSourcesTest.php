@@ -10,6 +10,7 @@ use AbeTwoThree\LaravelIconifyApi\LaravelIconifyApiServiceProvider;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Route;
 use Illuminate\View\ViewException;
 
 beforeEach(function () {
@@ -67,13 +68,29 @@ it('deprecates a leftover icons_location config', function () {
         });
 });
 
+it('deprecates a leftover icons_location config while the package is disabled', function () {
+    $this->withoutDeprecationHandling();
+    config()->set('iconify-api.enabled', false);
+    config()->set('iconify-api.icons_location', nodeModulesPath());
+
+    // icon() still applies the shim to a disabled package, so the notice must not wait for the full boot.
+    expect(fn () => app()->register(LaravelIconifyApiServiceProvider::class, force: true))
+        ->toThrow(ErrorException::class, 'The iconify-api.icons_location config was replaced by iconify-api.sources in 2.0.');
+});
+
 it('stays silent when icons_location is not a non-empty string', function (mixed $location) {
     $this->withoutDeprecationHandling();
+    $root = temporaryDirectory();
+    writeSplitSet($root.'/@iconify-json', 'brand', ['star' => ['body' => '<path d="M0 0h24v24H0z"/>']]);
+    useIconSources([['source' => 'npm-icon-sets', 'path' => $root]]);
     config()->set('iconify-api.icons_location', $location);
 
-    // A class, not Throwable: Pest reads an interface name as a message fragment, so not->toThrow() could never fail.
-    expect(fn () => app()->register(LaravelIconifyApiServiceProvider::class, force: true))
-        ->not->toThrow(ErrorException::class);
+    // Called bare: with deprecation handling off, the notice or any other exception fails the test.
+    app()->register(LaravelIconifyApiServiceProvider::class, force: true);
+    app()->forgetScopedInstances();
+
+    // The shim stays off, so the npm source keeps its configured path.
+    expect(icon('brand:star'))->toContain('<svg ');
 })->with([
     'absent' => null,
     'empty string' => '',
@@ -100,7 +117,8 @@ it('keeps rendering from a v1 icons_location folder', function () {
 
 it('no longer exposes a file through a crafted collection prefix', function () {
     $root = temporaryDirectory();
-    mkdir($root.'/secret');
+    // A whole, valid set behind the traversal, so only the prefix guards stand between the request and the marker.
+    writeSplitSet($root, 'secret');
     file_put_contents($root.'/secret/info.json', '{"name":"leak-marker"}');
     mkdir($root.'/node/@iconify-json', 0777, true);
     useIconSources([['source' => 'npm-icon-sets', 'path' => $root.'/node']]);
@@ -141,6 +159,27 @@ it('keeps the unknown set exception inside the view exception of x-icon', functi
         ->toThrow(function (ViewException $exception) {
             expect($exception->getPrevious())->toBeInstanceOf(IconSetNotFoundException::class);
         });
+});
+
+it('leaves an unknown set in an app page a server error', function () {
+    // The exception has no render(), so only the api controllers turn it into a 404.
+    Route::get('/unknown-set-page', fn () => Blade::render('<x-icon name="not-a-set:x" />'));
+
+    $response = test()->get('/unknown-set-page')->assertStatus(500);
+
+    expect($response->exception)->toBeInstanceOf(ViewException::class)
+        ->and($response->exception?->getPrevious())->toBeInstanceOf(IconSetNotFoundException::class);
+});
+
+it('leaves a broken sources entry a server error on the api', function () {
+    useIconSources([['source' => 'npm-icon-sets']]);
+
+    // A config mistake is not an unknown set, so it must not hide behind the 404.
+    $response = test()->get(route('iconify-api.set-json.show', ['set' => 'heroicons', 'icons' => 'clock']))
+        ->assertStatus(500);
+
+    expect($response->exception)->toBeInstanceOf(InvalidArgumentException::class)
+        ->and($response->exception?->getMessage())->toBe('iconify-api.sources.0 (npm-icon-sets) needs a path.');
 });
 
 it('renders a hand-authored set whose prefix upstream would not fetch', function () {

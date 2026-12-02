@@ -51,7 +51,7 @@ class IconDataResolver
     ];
 
     /**
-     * JavaScript's `!!value`, which the flip merge above and the icon set summary depend on.
+     * JavaScript's `!!value`, which mergeTransformations() and IconSetInfoSummaryFinder depend on.
      *
      * The float branch is not redundant: the strict comparisons are type-sensitive, so
      * `0.0 !== 0` and a float zero would read as truthy — an icon set written

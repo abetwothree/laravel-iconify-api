@@ -21,16 +21,9 @@ it('reads the whole info.json of a split set and adds the missing prefix', funct
     ]);
 });
 
-it('reads the info key of a combined set', function () {
+it('reads the top-level info key of a combined set', function (array $set) {
     $root = temporaryDirectory();
-    file_put_contents($root.'/brand.json', json_encode([
-        'prefix' => 'brand',
-        'info' => [
-            'name' => 'Brand',
-            'total' => 100,
-        ],
-        'icons' => ['star' => ['body' => '<path/>']],
-    ], JSON_THROW_ON_ERROR));
+    file_put_contents($root.'/brand.json', json_encode($set, JSON_THROW_ON_ERROR));
     useIconSources([['source' => 'path', 'path' => $root]]);
 
     expect(resolve(IconSetInfoFinder::class)->find('brand'))->toBe([
@@ -38,7 +31,18 @@ it('reads the info key of a combined set', function () {
         'total' => 100,
         'prefix' => 'brand',
     ]);
-});
+})->with([
+    'info key before the icons' => [[
+        'prefix' => 'brand',
+        'info' => ['name' => 'Brand', 'total' => 100],
+        'icons' => ['star' => ['body' => '<path/>']],
+    ]],
+    'icon named info before the info key' => [[
+        'prefix' => 'brand',
+        'icons' => ['info' => ['body' => '<path/>']],
+        'info' => ['name' => 'Brand', 'total' => 100],
+    ]],
+]);
 
 it('keeps the prefix a set names itself', function () {
     $root = temporaryDirectory();
@@ -64,6 +68,13 @@ it('reports only the prefix of a set that holds no info', function (Closure $wri
     'split set whose info.json is not an object' => function (string $root): void {
         writeSplitSet($root, 'brand');
         file_put_contents($root.'/brand/info.json', '"just a string"');
+    },
+    'split set whose info.json is malformed' => function (string $root): void {
+        writeSplitSet($root, 'brand');
+        file_put_contents($root.'/brand/info.json', '{"name":');
+    },
+    'combined set with an icon named info and no info key' => function (string $root): void {
+        file_put_contents($root.'/brand.json', '{"prefix":"brand","icons":{"info":{"body":"<path/>"}}}');
     },
 ]);
 

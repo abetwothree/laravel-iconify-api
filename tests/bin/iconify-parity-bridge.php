@@ -78,13 +78,24 @@ if ($mode === 'icon-data') {
 
     $resolver = new class($tempFile, $prefix) implements IconSetResolverContract
     {
+        /**
+         * Takes the temp file holding the vector's icon set and the prefix it is served under.
+         */
         public function __construct(private string $path, private string $prefix) {}
 
+        /**
+         * Serves every prefix from the temp file, as one combined set.
+         */
         public function resolve(string $prefix): IconSet
         {
             return new IconSet($prefix, IconSetLayout::Combined, $this->path, $this->path, 'parity', '0');
         }
 
+        /**
+         * Lists the one prefix the vector's icon set is served under.
+         *
+         * @return list<string>
+         */
         public function prefixes(): array
         {
             return [$this->prefix];

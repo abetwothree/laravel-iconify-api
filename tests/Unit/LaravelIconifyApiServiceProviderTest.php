@@ -184,8 +184,10 @@ it('only deprecates a disabled helper config', function () {
 it('stays silent when the helper config is absent', function () {
     $this->withoutDeprecationHandling();
 
-    expect(fn () => app()->register(LaravelIconifyApiServiceProvider::class, force: true))
-        ->not->toThrow(ErrorException::class);
+    // Called bare: with deprecation handling off, the notice or any other exception fails the test.
+    app()->register(LaravelIconifyApiServiceProvider::class, force: true);
+
+    expect(icon('heroicons:clock'))->toContain('<svg ');
 });
 
 it('keeps the helpers available when inline rendering is disabled', function () {
