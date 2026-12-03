@@ -49,13 +49,13 @@ readonly class RemoteFallbackConfig
 
         if (! self::isValidHostList($hosts)) {
             throw new InvalidArgumentException(
-                'The iconify-api.remote_fallback.hosts config must be a non-empty list of http or https URLs.'
+                'The iconify-api.remote_fallback.hosts config must be a non-empty list of http or https URLs with no credentials, query or fragment.'
             );
         }
 
-        if ((! is_int($timeout) && ! is_float($timeout)) || $timeout <= 0) {
+        if ((! is_int($timeout) && ! is_float($timeout)) || $timeout <= 0 || ! is_finite($timeout)) {
             throw new InvalidArgumentException(
-                'The iconify-api.remote_fallback.timeout config must be a number of seconds above 0.'
+                'The iconify-api.remote_fallback.timeout config must be a finite number of seconds above 0.'
             );
         }
 
@@ -87,7 +87,9 @@ readonly class RemoteFallbackConfig
     }
 
     /**
-     * Whether the value is a non-empty list of http or https URLs.
+     * Whether the value is a non-empty list of http or https URLs that carry no credentials, query or fragment.
+     *
+     * Hosts are logged and joined with a path and query of their own, so those parts would leak or break the URL.
      *
      * @phpstan-assert-if-true list<string> $hosts
      */
@@ -102,7 +104,13 @@ readonly class RemoteFallbackConfig
                 return false;
             }
 
-            if (! in_array(parse_url($host, PHP_URL_SCHEME), ['http', 'https'], true)) {
+            $parts = parse_url($host);
+
+            if (! is_array($parts) || ! in_array(strtolower($parts['scheme'] ?? ''), ['http', 'https'], true)) {
+                return false;
+            }
+
+            if (isset($parts['user']) || isset($parts['pass']) || isset($parts['query']) || isset($parts['fragment'])) {
                 return false;
             }
         }

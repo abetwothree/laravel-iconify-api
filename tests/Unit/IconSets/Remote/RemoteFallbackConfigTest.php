@@ -18,8 +18,20 @@ it('rejects hosts that are not http or https urls', function (mixed $hosts) {
     config()->set('iconify-api.remote_fallback', ['enabled' => true, 'hosts' => $hosts]);
 
     expect(fn () => RemoteFallbackConfig::fromConfig())->toThrow(InvalidArgumentException::class,
-        'The iconify-api.remote_fallback.hosts config must be a non-empty list of http or https URLs.');
-})->with([[[]], [['ftp://x.test']], [['not a url']], [[42]], ['https://api.iconify.design'], [['a' => 'https://x.test']]]);
+        'The iconify-api.remote_fallback.hosts config must be a non-empty list of http or https URLs with no credentials, query or fragment.');
+})->with([[[]], [['ftp://x.test']], [['not a url']], [[42]], ['https://api.iconify.design'], [['a' => 'https://x.test']],
+    'userinfo' => [['https://user:secret@x.test']],
+    'username only' => [['https://user@x.test']],
+    'query' => [['https://x.test/api?key=1']],
+    'fragment' => [['https://x.test/api#frag']],
+    'valid then invalid' => [['https://ok.test', 'https://user:pw@bad.test']],
+]);
+
+it('accepts a host whose scheme is upper case', function () {
+    config()->set('iconify-api.remote_fallback', ['enabled' => true, 'hosts' => ['HTTPS://x.test']]);
+
+    expect(RemoteFallbackConfig::fromConfig()->hosts)->toBe(['HTTPS://x.test']);
+});
 
 it('rejects an enabled value that is not a boolean', function () {
     config()->set('iconify-api.remote_fallback.enabled', '1');
@@ -53,8 +65,8 @@ it('rejects a timeout that is not above zero', function (mixed $timeout) {
     config()->set('iconify-api.remote_fallback', ['enabled' => true, 'timeout' => $timeout]);
 
     expect(fn () => RemoteFallbackConfig::fromConfig())->toThrow(InvalidArgumentException::class,
-        'The iconify-api.remote_fallback.timeout config must be a number of seconds above 0.');
-})->with([0, -1, '2']);
+        'The iconify-api.remote_fallback.timeout config must be a finite number of seconds above 0.');
+})->with([0, -1, '2', NAN, INF, -INF]);
 
 it('is inactive without a cache store', function () {
     config()->set('iconify-api.remote_fallback.enabled', true);
