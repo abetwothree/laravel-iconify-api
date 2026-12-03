@@ -15,6 +15,7 @@ use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
+use Psr\Http\Message\ResponseInterface;
 
 /**
  * @phpstan-import-type TIconSetData from IconFinder
@@ -31,6 +32,11 @@ class RemoteIconSetClient
     public const MAX_URL_BYTES = 500;
 
     public const MAX_RESPONSE_BYTES = 5242880;
+
+    /**
+     * Bytes asked of the body stream per read, since asking for the whole limit allocates it even for a tiny body.
+     */
+    protected const READ_CHUNK_BYTES = 65536;
 
     /**
      * Creates a client that tries the configured hosts in order.
@@ -215,6 +221,13 @@ class RemoteIconSetClient
      */
     protected function describeFailure(HttpClientException|TransferException $e, string $base): string
     {
+        // Guzzle and Laravel wrap a guard's exception in their own, whose message names only the transfer event.
+        for ($cause = $e; $cause !== null; $cause = $cause->getPrevious()) {
+            if ($cause instanceof RemoteResponseTooLargeException) {
+                return "{$cause->getMessage()} from {$base}";
+            }
+        }
+
         if ($e instanceof ConnectionException) {
             return "{$e->getMessage()} ({$base})";
         }
@@ -231,6 +244,9 @@ class RemoteIconSetClient
     /**
      * Decodes a usable body, returning 404 for a missing set and null for anything unusable.
      *
+     * The size check bounds memory, not just decoding: a compressed or faked body gets past the transfer guards,
+     * so the body is read only to one byte past the limit and never held whole.
+     *
      * @return TRemoteBody|int|null
      */
     protected function decode(Response $response): array|int|null
@@ -241,15 +257,41 @@ class RemoteIconSetClient
             return 404;
         }
 
-        $raw = $response->body();
+        if ($status !== 200) {
+            return null;
+        }
 
-        if ($status !== 200 || strlen($raw) > self::MAX_RESPONSE_BYTES) {
+        $raw = $this->boundedBody($response);
+
+        if (strlen($raw) > self::MAX_RESPONSE_BYTES) {
             return null;
         }
 
         $decoded = json_decode($raw, true);
 
         return $decoded === 404 || is_array($decoded) ? $decoded : null;
+    }
+
+    /**
+     * Reads the body from its start, stopping one byte past the limit.
+     */
+    protected function boundedBody(Response $response): string
+    {
+        $stream = $response->toPsrResponse()->getBody();
+
+        // A response listener, such as a request logger, may already have read the stream to its end.
+        if ($stream->isSeekable()) {
+            $stream->rewind();
+        }
+
+        $raw = '';
+
+        do {
+            $chunk = $stream->read(min(self::READ_CHUNK_BYTES, self::MAX_RESPONSE_BYTES + 1 - strlen($raw)));
+            $raw .= $chunk;
+        } while ($chunk !== '' && strlen($raw) <= self::MAX_RESPONSE_BYTES);
+
+        return $raw;
     }
 
     /**
@@ -318,9 +360,10 @@ class RemoteIconSetClient
     }
 
     /**
-     * Builds the shared request: user agent, JSON, no redirects and the per-host timeout, without retries.
+     * Builds the shared request: user agent, JSON, no redirects, the per-host timeout and size guards, without retries.
      *
-     * Moving to the next host is the retry, and a per-host retry would multiply the timeout.
+     * Moving to the next host is the retry, and a per-host retry would multiply the timeout. The guards stop a body
+     * over the limit while it downloads, by its declared length and then by the bytes received.
      */
     protected function request(): PendingRequest
     {
@@ -328,6 +371,22 @@ class RemoteIconSetClient
             ->acceptJson()
             ->withoutRedirecting()
             ->timeout($this->config->timeout)
-            ->connectTimeout($this->config->timeout);
+            ->connectTimeout($this->config->timeout)
+            ->withOptions([
+                'on_headers' => fn (ResponseInterface $response) => $this->guardResponseSize((int) $response->getHeaderLine('Content-Length')),
+                'progress' => fn (int $expected, int $received) => $this->guardResponseSize($received),
+            ]);
+    }
+
+    /**
+     * Throws once a response passes the byte limit, which makes Guzzle abort the transfer.
+     *
+     * @throws RemoteResponseTooLargeException
+     */
+    protected function guardResponseSize(int $bytes): void
+    {
+        if ($bytes > self::MAX_RESPONSE_BYTES) {
+            throw RemoteResponseTooLargeException::overLimit(self::MAX_RESPONSE_BYTES);
+        }
     }
 }

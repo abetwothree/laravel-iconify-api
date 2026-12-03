@@ -5,12 +5,16 @@ declare(strict_types=1);
 use AbeTwoThree\LaravelIconifyApi\IconSets\Remote\RemoteFallbackConfig;
 use AbeTwoThree\LaravelIconifyApi\IconSets\Remote\RemoteHostsUnavailableException;
 use AbeTwoThree\LaravelIconifyApi\IconSets\Remote\RemoteIconSetClient;
+use AbeTwoThree\LaravelIconifyApi\IconSets\Remote\RemoteResponseTooLargeException;
 use GuzzleHttp\Exception\RequestException as GuzzleRequestException;
 use GuzzleHttp\Psr7\Request as PsrRequest;
 use GuzzleHttp\Psr7\Response as PsrResponse;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Events\ResponseReceived;
 use Illuminate\Http\Client\Request;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Client\Response;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 
 beforeEach(function () {
@@ -45,6 +49,72 @@ it('moves to the next host on a failure', function (Closure $first) {
     'aliases not an array' => fn () => fn () => Http::response(['icons' => [], 'aliases' => 'x'], 200),
     'too large' => fn () => fn () => Http::response('{"icons":{},"aliases":{}}'.str_repeat(' ', RemoteIconSetClient::MAX_RESPONSE_BYTES), 200),
 ]);
+
+it('sends guards that stop a transfer once the response passes the byte limit', function () {
+    $options = [];
+    Http::fake(['one.test/*' => function (Request $request, array $sent) use (&$options) {
+        $options = $sent;
+
+        return Http::response(['icons' => [], 'aliases' => []]);
+    }]);
+    $limit = RemoteIconSetClient::MAX_RESPONSE_BYTES;
+
+    $this->client->icons('mdi', ['home']);
+
+    expect($options['on_headers'](new PsrResponse(200)))->toBeNull()
+        ->and($options['on_headers'](new PsrResponse(200, ['Content-Length' => (string) $limit])))->toBeNull()
+        ->and(fn () => $options['on_headers'](new PsrResponse(200, ['Content-Length' => (string) ($limit + 1)])))->toThrow(RemoteResponseTooLargeException::class)
+        ->and($options['progress'](0, $limit))->toBeNull()
+        ->and(fn () => $options['progress'](0, $limit + 1))->toThrow(RemoteResponseTooLargeException::class);
+});
+
+it('moves to the next host when a guard stops the transfer', function (Closure $first) {
+    Http::fake(['one.test/*' => $first(), 'two.test/*' => Http::response(['icons' => [], 'aliases' => []])]);
+
+    expect($this->client->icons('mdi', ['home'])['host'])->toBe('https://two.test');
+})->with([
+    'wrapped, as laravel rethrows it from guzzle 8' => fn () => fn () => throw new ConnectionException(
+        'An error was encountered during the progress event',
+        0,
+        RemoteResponseTooLargeException::overLimit(RemoteIconSetClient::MAX_RESPONSE_BYTES),
+    ),
+    'unwrapped, as guzzle 7 rethrows it from a progress callback' => fn () => fn () => throw RemoteResponseTooLargeException::overLimit(RemoteIconSetClient::MAX_RESPONSE_BYTES),
+]);
+
+it('names the byte limit, not the transport event, when a guard stops every host', function () {
+    Http::fake(['*' => fn () => throw new ConnectionException(
+        'An error was encountered during the on_headers event',
+        0,
+        RemoteResponseTooLargeException::overLimit(RemoteIconSetClient::MAX_RESPONSE_BYTES),
+    )]);
+
+    expect(thrownBy(fn () => $this->client->icons('mdi', ['home']))->getMessage())
+        ->toBe('Every remote icon host failed. Last error: response body over 5242880 bytes from https://two.test');
+});
+
+it('reads an oversized body only one byte past the limit', function () {
+    Http::fake([
+        'one.test/*' => Http::response(str_repeat(' ', RemoteIconSetClient::MAX_RESPONSE_BYTES * 2)),
+        'two.test/*' => Http::response(['icons' => [], 'aliases' => []]),
+    ]);
+
+    expect($this->client->icons('mdi', ['home'])['host'])->toBe('https://two.test')
+        ->and(Http::recorded()[0][1]->toPsrResponse()->getBody()->tell())->toBe(RemoteIconSetClient::MAX_RESPONSE_BYTES + 1);
+});
+
+it('still reads a body that a response listener has already read', function () {
+    Event::listen(ResponseReceived::class, fn (ResponseReceived $event) => $event->response->body());
+    Http::fake(['one.test/*' => Http::response(['icons' => ['home' => ['body' => '<g/>']], 'aliases' => []])]);
+
+    expect($this->client->icons('mdi', ['home'])['data']['icons'])->toHaveKey('home');
+});
+
+it('accepts a body exactly at the byte limit', function () {
+    $body = '{"icons":{},"aliases":{}}';
+    Http::fake(['one.test/*' => Http::response($body.str_repeat(' ', RemoteIconSetClient::MAX_RESPONSE_BYTES - strlen($body)))]);
+
+    expect($this->client->icons('mdi', ['home'])['host'])->toBe('https://one.test');
+});
 
 it('treats a body whose icons or aliases would crash the finder as a failed host', function (array $body) {
     Http::fake(['one.test/*' => Http::response($body), 'two.test/*' => Http::response(['icons' => [], 'aliases' => []])]);
