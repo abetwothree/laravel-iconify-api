@@ -80,5 +80,5 @@ it('reports a broken remote fallback config in php artisan about', function () {
     config()->set('iconify-api.remote_fallback', ['enabled' => true, 'hosts' => []]);
 
     expect(iconifyAboutSection()['remote_fallback'])
-        ->toBe('The iconify-api.remote_fallback.hosts config must be a non-empty list of http or https URLs.');
+        ->toBe('The iconify-api.remote_fallback.hosts config must be a non-empty list of http or https URLs with no credentials, query or fragment.');
 });
