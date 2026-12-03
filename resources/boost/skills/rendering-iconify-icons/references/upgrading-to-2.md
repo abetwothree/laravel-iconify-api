@@ -76,6 +76,7 @@ Detection: app code calls any of these.
 - Code that reads the arrays `IconFinder::find()` or `CacheRepository::getIcons()` returned, calls `setIcon()` with an
   array, implements the `IconFinder` contract, or imports the `TIconData`, `TFoundIcons`, `TIconSetInfoSummary`,
   `TIconSetInfo`, `TIconInfoCollection` or `TIconResponse` PHPStan type.
+- `CacheRepository::getRemotePrefixList()` or `setRemotePrefixList()`, or `RemoteIconSetClient::icons()`.
 
 To find where a set lives, resolve `AbeTwoThree\LaravelIconifyApi\IconSets\Contracts\IconSetResolver` and call
 `resolve($prefix)`. The returned `IconSet` has `iconsFile` and `infoFile`. The `CacheRepository` icon and info
@@ -98,6 +99,13 @@ boolean `width`, where it used to copy it.
 that is not a string, it is the requested prefix. Its `info` array holds every key the set's info has, unvalidated.
 The `CacheRepository` info getter and setter use `IconSetInfo`. The `TIconSetInfo` and `TIconInfoCollection` PHPStan
 types are gone.
+
+`CacheRepository::getRemotePrefixList()` returns an `AbeTwoThree\LaravelIconifyApi\Data\RemotePrefixList`, and
+`setRemotePrefixList()` now takes `(string $hostsToken, RemotePrefixList $list)` where it took
+`(string $hostsToken, array $prefixes, int $refreshAfter)`. The list holds `prefixes` and `refreshAfter`. The
+`TRemotePrefixList` PHPStan type is gone from `CachesRemoteState`. `RemoteIconSetClient::icons()` returns an
+`AbeTwoThree\LaravelIconifyApi\Data\RemoteIconSetResponse` with `host` and `data` properties, where it returned an array
+with those keys.
 
 ## 7. Smaller changes
 

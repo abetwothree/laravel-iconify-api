@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use AbeTwoThree\LaravelIconifyApi\Data\RemoteIconSetResponse;
 use AbeTwoThree\LaravelIconifyApi\IconSets\Remote\RemoteFallbackConfig;
 use AbeTwoThree\LaravelIconifyApi\IconSets\Remote\RemoteHostsUnavailableException;
 use AbeTwoThree\LaravelIconifyApi\IconSets\Remote\RemoteIconSetClient;
@@ -26,8 +27,8 @@ it('fetches icons from the first host', function () {
 
     $result = $this->client->icons('mdi', ['home', 'a b', 'x+y']);
 
-    expect($result['host'])->toBe('https://one.test')
-        ->and($result['data']['icons'])->toHaveKey('home');
+    expect($result->host)->toBe('https://one.test')
+        ->and($result->data['icons'])->toHaveKey('home');
     Http::assertSent(fn (Request $r) => $r->url() === 'https://one.test/mdi.json?icons=home%2Ca+b%2Cx%2By'
         && $r->header('User-Agent') === ['laravel-iconify-api']);
 });
@@ -35,7 +36,7 @@ it('fetches icons from the first host', function () {
 it('moves to the next host on a failure', function (Closure $first) {
     Http::fake(['one.test/*' => $first(), 'two.test/*' => Http::response(['icons' => [], 'aliases' => []])]);
 
-    expect($this->client->icons('mdi', ['home'])['host'])->toBe('https://two.test');
+    expect($this->client->icons('mdi', ['home'])->host)->toBe('https://two.test');
 })->with([
     'server error' => fn () => fn () => Http::response('', 500),
     'connection failure' => fn () => fn () => Http::failedConnection(),
@@ -71,7 +72,7 @@ it('sends guards that stop a transfer once the response passes the byte limit', 
 it('moves to the next host when a guard stops the transfer', function (Closure $first) {
     Http::fake(['one.test/*' => $first(), 'two.test/*' => Http::response(['icons' => [], 'aliases' => []])]);
 
-    expect($this->client->icons('mdi', ['home'])['host'])->toBe('https://two.test');
+    expect($this->client->icons('mdi', ['home'])->host)->toBe('https://two.test');
 })->with([
     'wrapped, as laravel rethrows it from guzzle 8' => fn () => fn () => throw new ConnectionException(
         'An error was encountered during the progress event',
@@ -98,7 +99,7 @@ it('reads an oversized body only one byte past the limit', function () {
         'two.test/*' => Http::response(['icons' => [], 'aliases' => []]),
     ]);
 
-    expect($this->client->icons('mdi', ['home'])['host'])->toBe('https://two.test')
+    expect($this->client->icons('mdi', ['home'])->host)->toBe('https://two.test')
         ->and(Http::recorded()[0][1]->toPsrResponse()->getBody()->tell())->toBe(RemoteIconSetClient::MAX_RESPONSE_BYTES + 1);
 });
 
@@ -106,20 +107,20 @@ it('still reads a body that a response listener has already read', function () {
     Event::listen(ResponseReceived::class, fn (ResponseReceived $event) => $event->response->body());
     Http::fake(['one.test/*' => Http::response(['icons' => ['home' => ['body' => '<g/>']], 'aliases' => []])]);
 
-    expect($this->client->icons('mdi', ['home'])['data']['icons'])->toHaveKey('home');
+    expect($this->client->icons('mdi', ['home'])->data['icons'])->toHaveKey('home');
 });
 
 it('accepts a body exactly at the byte limit', function () {
     $body = '{"icons":{},"aliases":{}}';
     Http::fake(['one.test/*' => Http::response($body.str_repeat(' ', RemoteIconSetClient::MAX_RESPONSE_BYTES - strlen($body)))]);
 
-    expect($this->client->icons('mdi', ['home'])['host'])->toBe('https://one.test');
+    expect($this->client->icons('mdi', ['home'])->host)->toBe('https://one.test');
 });
 
 it('treats a body whose icons or aliases would crash the finder as a failed host', function (array $body) {
     Http::fake(['one.test/*' => Http::response($body), 'two.test/*' => Http::response(['icons' => [], 'aliases' => []])]);
 
-    expect($this->client->icons('mdi', ['home'])['host'])->toBe('https://two.test');
+    expect($this->client->icons('mdi', ['home'])->host)->toBe('https://two.test');
 })->with([
     'icon is a string' => [['icons' => ['home' => 'x'], 'aliases' => []]],
     'icon is null' => [['icons' => ['home' => null], 'aliases' => []]],
@@ -139,7 +140,7 @@ it('treats a body that names another prefix as a failed host', function (mixed $
         'two.test/*' => Http::response(['prefix' => 'lucide', 'icons' => [], 'aliases' => []]),
     ]);
 
-    expect($this->client->icons('lucide', ['home'])['host'])->toBe('https://two.test');
+    expect($this->client->icons('lucide', ['home'])->host)->toBe('https://two.test');
 })->with([
     'another set' => ['mdi'],
     'null' => [null],
@@ -149,7 +150,11 @@ it('treats a body that names another prefix as a failed host', function (mixed $
 it('reads a response with no aliases key as empty aliases', function () {
     Http::fake(['one.test/*' => Http::response('{"prefix":"mdi","icons":{}}', 200)]);
 
-    expect($this->client->icons('mdi', ['home']))->toBe(['host' => 'https://one.test', 'data' => ['prefix' => 'mdi', 'icons' => [], 'aliases' => []]]);
+    $result = $this->client->icons('mdi', ['home']);
+
+    expect($result)->toBeInstanceOf(RemoteIconSetResponse::class)
+        ->and($result->host)->toBe('https://one.test')
+        ->and($result->data)->toBe(['prefix' => 'mdi', 'icons' => [], 'aliases' => []]);
 });
 
 it('stops when a host says the set does not exist', function (Closure $answer) {
@@ -195,7 +200,7 @@ it('splits a long batch so each url stays within the limit', function () {
 
     $result = $this->client->icons('mdi', $names);
 
-    expect($result['data']['not_found'])->toHaveCount(80)
+    expect($result->data['not_found'])->toHaveCount(80)
         ->and(count(Http::recorded()))->toBeGreaterThan(1)
         ->and(collect(Http::recorded())->every(fn (array $pair) => strlen($pair[0]->url()) <= RemoteIconSetClient::MAX_URL_BYTES))->toBeTrue();
 });
@@ -205,7 +210,7 @@ it('never sends a name too long to fit a url alone, and fetches the rest', funct
 
     $result = $this->client->icons('mdi', ['home', str_repeat('a', 600), 'star']);
 
-    expect($result['data']['icons'])->toHaveKey('home')
+    expect($result->data['icons'])->toHaveKey('home')
         ->and(collect(Http::recorded())->every(fn (array $pair) => strlen($pair[0]->url()) <= RemoteIconSetClient::MAX_URL_BYTES))->toBeTrue()
         ->and(requestsTo('home%2Cstar'))->toBe(1);
 });
@@ -216,7 +221,7 @@ it('asks for the root only when every name is too long, never reporting the set 
     $result = $this->client->icons('mdi', [str_repeat('a', 600)]);
 
     expect($result)->not->toBeNull()
-        ->and($result['data']['width'])->toBe(24)
+        ->and($result->data['width'])->toBe(24)
         ->and(count(Http::recorded()))->toBe(1)
         ->and(collect(Http::recorded())->every(fn (array $pair) => strlen($pair[0]->url()) <= RemoteIconSetClient::MAX_URL_BYTES))->toBeTrue();
     Http::assertSent(fn (Request $r) => $r->url() === 'https://one.test/mdi.json?icons=');
@@ -284,7 +289,7 @@ it('keeps numeric icon and alias names when merging batches', function () {
     }]);
     $names = array_map(fn ($i) => 'icon-name-'.$i, range(1, 80));
 
-    $data = $this->client->icons('mdi', $names)['data'];
+    $data = $this->client->icons('mdi', $names)->data;
 
     expect(array_keys($data['icons']))->toBe([0, 5, 'home', 7])
         ->and(array_keys($data['aliases']))->toBe([3, 9]);
@@ -300,7 +305,7 @@ it('starts later batches at the host that answered the previous one', function (
     $result = $this->client->icons('mdi', $names);
 
     $hosts = collect(Http::recorded())->map(fn (array $pair) => $pair[0]->toPsrRequest()->getUri()->getHost());
-    expect($result['host'])->toBe('https://two.test')
+    expect($result->host)->toBe('https://two.test')
         ->and($hosts->first())->toBe('one.test')
         ->and($hosts->filter(fn (string $h) => $h === 'one.test')->count())->toBe(1)
         ->and($hosts->count())->toBeGreaterThan(2);

@@ -5,21 +5,17 @@ declare(strict_types=1);
 namespace AbeTwoThree\LaravelIconifyApi\IconSets\Remote;
 
 use AbeTwoThree\LaravelIconifyApi\Cache\CacheRepository;
+use AbeTwoThree\LaravelIconifyApi\Data\FetchedIconSet;
 use AbeTwoThree\LaravelIconifyApi\Data\FoundIcons;
 use AbeTwoThree\LaravelIconifyApi\Data\IconEntry;
 use AbeTwoThree\LaravelIconifyApi\Data\IconSetSummary;
-use AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconFinder as IconFinderContract;
+use AbeTwoThree\LaravelIconifyApi\Data\RemotePrefixList;
 use AbeTwoThree\LaravelIconifyApi\Icons\IconFinder;
 use AbeTwoThree\LaravelIconifyApi\Icons\IconSetInfoSummaryFinder;
 use AbeTwoThree\LaravelIconifyApi\IconSets\IconSetNotFoundException;
 use AbeTwoThree\LaravelIconifyApi\IconSets\IconSetResolver;
 use Illuminate\Support\Facades\Log;
 
-/**
- * @phpstan-import-type TIconSetData from IconFinderContract
- *
- * @phpstan-type TRemoteFetch = array{data: TIconSetData, summary: IconSetSummary}
- */
 class RemoteIconSets
 {
     /**
@@ -85,7 +81,7 @@ class RemoteIconSets
             return $cached->found->merge($this->unfetched($cached->missing));
         }
 
-        $found = $this->iconFinder->findInData($prefix, $fetched['data'], $cached->missing);
+        $found = $this->iconFinder->findInData($prefix, $fetched->data, $cached->missing);
 
         // Keyed by the requested names: PHP turns an icon named `24` into an int key, which setIcon() would reject.
         foreach ($cached->missing as $icon) {
@@ -126,7 +122,7 @@ class RemoteIconSets
         $fetched = $this->fetch($prefix, []);
 
         if ($fetched !== null) {
-            return $fetched['summary'];
+            return $fetched->summary;
         }
 
         return $this->fallbackSummaries[$prefix] ?? throw $notFound;
@@ -150,9 +146,8 @@ class RemoteIconSets
      * The set's summary from the same response is cached and remembered for summary().
      *
      * @param  list<string>  $names
-     * @return TRemoteFetch|null
      */
-    protected function fetch(string $prefix, array $names): ?array
+    protected function fetch(string $prefix, array $names): ?FetchedIconSet
     {
         $hostsToken = $this->config->hostsToken();
 
@@ -175,17 +170,17 @@ class RemoteIconSets
             return null;
         }
 
-        $summary = IconSetInfoSummaryFinder::summarize($prefix, $result['data']);
+        $summary = IconSetInfoSummaryFinder::summarize($prefix, $result->data);
         $this->summaries[$prefix] = $summary;
         $this->cache->setIconSetInfoSummary($this->config->iconSet($prefix), $summary);
 
         Log::warning(
-            "Icon set \"{$prefix}\" was loaded from {$result['host']} because no configured source holds it. "
+            "Icon set \"{$prefix}\" was loaded from {$result->host} because no configured source holds it. "
             ."Install it, for example with composer require iconify-set/{$prefix}.",
-            ['prefix' => $prefix, 'host' => $result['host']],
+            ['prefix' => $prefix, 'host' => $result->host],
         );
 
-        return ['data' => $result['data'], 'summary' => $summary];
+        return new FetchedIconSet($result->data, $summary);
     }
 
     /**
@@ -201,8 +196,8 @@ class RemoteIconSets
         $list = $this->cache->getRemotePrefixList($hostsToken);
         $now = now()->getTimestamp();
 
-        if ($list !== null && $list['refresh_after'] > $now) {
-            return $list['prefixes'];
+        if ($list !== null && $list->refreshAfter > $now) {
+            return $list->prefixes;
         }
 
         try {
@@ -218,12 +213,15 @@ class RemoteIconSets
 
             // Read after the failed request: a slow failure must not push the retry time into the past.
             $retryAt = now()->getTimestamp() + $this->cache->remoteOutageSeconds();
-            $this->cache->setRemotePrefixList($hostsToken, $list['prefixes'], $retryAt);
+            $this->cache->setRemotePrefixList($hostsToken, new RemotePrefixList($list->prefixes, $retryAt));
 
-            return $list['prefixes'];
+            return $list->prefixes;
         }
 
-        $this->cache->setRemotePrefixList($hostsToken, $prefixes, now()->getTimestamp() + self::PREFIX_LIST_LIFETIME);
+        $this->cache->setRemotePrefixList(
+            $hostsToken,
+            new RemotePrefixList($prefixes, now()->getTimestamp() + self::PREFIX_LIST_LIFETIME),
+        );
 
         return $prefixes;
     }

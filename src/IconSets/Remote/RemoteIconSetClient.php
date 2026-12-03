@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace AbeTwoThree\LaravelIconifyApi\IconSets\Remote;
 
+use AbeTwoThree\LaravelIconifyApi\Data\RemoteIconSetResponse;
 use AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconFinder;
 use AbeTwoThree\LaravelIconifyApi\IconSets\IconSetResolver;
 use Closure;
@@ -63,11 +64,10 @@ class RemoteIconSetClient
      * The returned host is the one that answered the first batch, for callers that record where icons came from.
      *
      * @param  list<string>  $names
-     * @return array{host: string, data: TIconSetData}|null
      *
      * @throws RemoteHostsUnavailableException When every host fails.
      */
-    public function icons(string $prefix, array $names): ?array
+    public function icons(string $prefix, array $names): ?RemoteIconSetResponse
     {
         $path = '/'.rawurlencode($prefix).'.json';
         $merged = null;
@@ -103,7 +103,7 @@ class RemoteIconSetClient
             return null;
         }
 
-        return ['host' => $answeredBy, 'data' => $merged];
+        return new RemoteIconSetResponse($answeredBy, $merged);
     }
 
     /**

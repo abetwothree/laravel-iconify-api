@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use AbeTwoThree\LaravelIconifyApi\Cache\CacheRepository;
 use AbeTwoThree\LaravelIconifyApi\Data\IconEntry;
+use AbeTwoThree\LaravelIconifyApi\Data\RemotePrefixList;
 use AbeTwoThree\LaravelIconifyApi\Icons\IconFinder;
 use AbeTwoThree\LaravelIconifyApi\IconSets\IconSetNotFoundException;
 use AbeTwoThree\LaravelIconifyApi\IconSets\Remote\RemoteFallbackConfig;
@@ -146,6 +147,11 @@ it('keeps the last good list when a refresh fails', function () {
     expect(remoteIconSets()->find('lucide', ['pkg'], $notFound)->get('pkg')?->icons)->toHaveKey('package')
         ->and(requestsTo('/collections'))->toBe(2)
         ->and(remoteMarkedUnavailable())->toBeFalse();
+
+    $retained = (new CacheRepository)->getRemotePrefixList(RemoteFallbackConfig::fromConfig()->hostsToken());
+    expect($retained)->toBeInstanceOf(RemotePrefixList::class)
+        ->and($retained->prefixes)->toBe(['lucide'])
+        ->and($retained->refreshAfter)->toBe(now()->getTimestamp() + 300);
 
     Log::shouldHaveReceived('warning')->with('The remote icon fallback could not reach any host.', [
         'hosts' => ['https://one.test'],

@@ -6,6 +6,7 @@ use AbeTwoThree\LaravelIconifyApi\Cache\CacheRepository;
 use AbeTwoThree\LaravelIconifyApi\Data\CachedIcons;
 use AbeTwoThree\LaravelIconifyApi\Data\IconSetInfo;
 use AbeTwoThree\LaravelIconifyApi\Data\IconSetSummary;
+use AbeTwoThree\LaravelIconifyApi\Data\RemotePrefixList;
 use AbeTwoThree\LaravelIconifyApi\Icons\IconFinder;
 use AbeTwoThree\LaravelIconifyApi\Icons\IconFinderCached;
 use Illuminate\Cache\ArrayStore;
@@ -465,14 +466,19 @@ it('stores the remote prefix list forever and reads a malformed one as missing',
     config()->set('iconify-api.cache_store', 'array');
     $repo = new CacheRepository;
 
-    $repo->setRemotePrefixList('abc123', ['lucide', 'mdi'], 1700000000);
+    $repo->setRemotePrefixList('abc123', new RemotePrefixList(['lucide', 'mdi'], 1700000000));
 
     expect(cachedKeys())->toBe(['iconify-icons:remote:abc123:prefixes'])
         ->and($repo->getRemotePrefixList('other'))->toBeNull();
 
     test()->travel(10)->years();
 
-    expect($repo->getRemotePrefixList('abc123'))->toBe(['prefixes' => ['lucide', 'mdi'], 'refresh_after' => 1700000000]);
+    expect($repo->getRemotePrefixList('abc123')?->toArray())->toBe(['prefixes' => ['lucide', 'mdi'], 'refresh_after' => 1700000000]);
+
+    $repo->setRemotePrefixList('abc123', $repo->getRemotePrefixList('abc123') ?? throw new LogicException('missing'));
+
+    expect(Cache::store('array')->get('iconify-icons:remote:abc123:prefixes'))
+        ->toBe(['prefixes' => ['lucide', 'mdi'], 'refresh_after' => 1700000000]);
 
     $malformed = [
         'not an array' => 'lucide',
