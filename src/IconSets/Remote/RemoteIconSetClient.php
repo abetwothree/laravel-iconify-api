@@ -7,8 +7,12 @@ namespace AbeTwoThree\LaravelIconifyApi\IconSets\Remote;
 use AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconFinder;
 use AbeTwoThree\LaravelIconifyApi\IconSets\IconSetResolver;
 use Closure;
+use GuzzleHttp\Exception\BadResponseException;
+use GuzzleHttp\Exception\TransferException;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\HttpClientException;
 use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 
@@ -189,8 +193,8 @@ class RemoteIconSetClient
 
             try {
                 $response = $this->request()->get($url);
-            } catch (ConnectionException $e) {
-                $lastError = "{$e->getMessage()} ({$base})";
+            } catch (HttpClientException|TransferException $e) {
+                $lastError = $this->describeFailure($e, $base);
 
                 continue;
             }
@@ -211,6 +215,26 @@ class RemoteIconSetClient
         }
 
         throw RemoteHostsUnavailableException::forHosts($this->config->hosts, $lastError);
+    }
+
+    /**
+     * Describes a transport failure for the last-error message, never quoting a response body.
+     *
+     * Laravel's and Guzzle's request exceptions embed a body excerpt in their message, so only the status is used.
+     */
+    protected function describeFailure(HttpClientException|TransferException $e, string $base): string
+    {
+        if ($e instanceof ConnectionException) {
+            return "{$e->getMessage()} ({$base})";
+        }
+
+        $status = match (true) {
+            $e instanceof RequestException => $e->response->status(),
+            $e instanceof BadResponseException => $e->getResponse()->getStatusCode(),
+            default => null,
+        };
+
+        return $status === null ? class_basename($e)." from {$base}" : "HTTP {$status} from {$base}";
     }
 
     /**

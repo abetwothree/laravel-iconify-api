@@ -5,7 +5,12 @@ declare(strict_types=1);
 use AbeTwoThree\LaravelIconifyApi\IconSets\Remote\RemoteFallbackConfig;
 use AbeTwoThree\LaravelIconifyApi\IconSets\Remote\RemoteHostsUnavailableException;
 use AbeTwoThree\LaravelIconifyApi\IconSets\Remote\RemoteIconSetClient;
+use GuzzleHttp\Exception\RequestException as GuzzleRequestException;
+use GuzzleHttp\Psr7\Request as PsrRequest;
+use GuzzleHttp\Psr7\Response as PsrResponse;
 use Illuminate\Http\Client\Request;
+use Illuminate\Http\Client\RequestException;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 
 beforeEach(function () {
@@ -31,6 +36,8 @@ it('moves to the next host on a failure', function (Closure $first) {
     'server error' => fn () => fn () => Http::response('', 500),
     'connection failure' => fn () => fn () => Http::failedConnection(),
     'timeout' => fn () => fn () => Http::failedConnection('cURL error 28: Operation timed out'),
+    'laravel request exception' => fn () => fn () => throw new RequestException(new Response(new PsrResponse(503, [], 'SECRET-BODY'))),
+    'guzzle request exception' => fn () => fn () => throw new GuzzleRequestException('cURL error 56: Connection reset by peer', new PsrRequest('GET', 'https://one.test/mdi.json')),
     'redirect' => fn () => fn () => Http::response('', 302, ['Location' => 'https://elsewhere.test/mdi.json']),
     'html page' => fn () => fn () => Http::response('<html>portal</html>', 200),
     'wrong shape' => fn () => fn () => Http::response(['icons' => 'x'], 200),
@@ -63,6 +70,16 @@ it('throws when every host fails', function () {
             ->and($e->getMessage())->toBe('Every remote icon host failed. Last error: HTTP 503 from https://two.test')
             ->and($e->getMessage())->not->toContain('secret');
     }
+});
+
+it('keeps response bodies out of the message when every host throws a request exception', function () {
+    Http::fake(['*' => fn () => throw new RequestException(new Response(new PsrResponse(503, [], 'SECRET-BODY')))]);
+
+    $e = thrownBy(fn () => $this->client->icons('mdi', ['home']));
+
+    expect($e)->toBeInstanceOf(RemoteHostsUnavailableException::class)
+        ->and($e->getMessage())->toBe('Every remote icon host failed. Last error: HTTP 503 from https://two.test')
+        ->and($e->getMessage())->not->toContain('SECRET-BODY');
 });
 
 it('splits a long batch so each url stays within the limit', function () {
