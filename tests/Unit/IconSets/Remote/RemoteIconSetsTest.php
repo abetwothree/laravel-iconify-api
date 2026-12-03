@@ -9,6 +9,7 @@ use AbeTwoThree\LaravelIconifyApi\IconSets\Remote\RemoteFallbackConfig;
 use AbeTwoThree\LaravelIconifyApi\IconSets\Remote\RemoteIconSetClient;
 use AbeTwoThree\LaravelIconifyApi\IconSets\Remote\RemoteIconSets;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
@@ -467,4 +468,26 @@ it('does not repeat a slow failed list refresh when the outage window is shorter
     remoteIconSets()->find('lucide', ['orphan'], $notFound);
 
     expect(requestsTo('/collections'))->toBe(2);
+});
+
+it('rebuilds the summary from the cached icons served in this request when the summary is gone during an outage', function () {
+    $notFound = IconSetNotFoundException::forPrefix('lucide');
+    remoteIconSets()->find('lucide', ['package'], $notFound);
+    $summaryKey = collect(cachedKeys())->first(fn (string $key) => str_contains($key, ':meta:summary'));
+    Cache::store('array')->forget($summaryKey);
+    $this->icons = fn () => Http::response('', 503);
+    $this->collections = fn () => Http::response('', 503);
+    $this->travel(RemoteIconSets::PREFIX_LIST_LIFETIME + 1)->seconds();
+
+    $remote = remoteIconSets();
+    $remote->find('lucide', ['package'], $notFound);
+
+    expect($remote->summary('lucide', $notFound))->toBe(['prefix' => 'lucide', 'width' => 24, 'height' => 24]);
+});
+
+it('still rethrows from summary when nothing was served from the cache and the hosts are down', function () {
+    $notFound = IconSetNotFoundException::forPrefix('lucide');
+    $this->collections = fn () => Http::response('', 503);
+
+    expect(thrownBy(fn () => remoteIconSets()->summary('lucide', $notFound)))->toBe($notFound);
 });

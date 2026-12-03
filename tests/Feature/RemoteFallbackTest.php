@@ -7,8 +7,10 @@ use AbeTwoThree\LaravelIconifyApi\Facades\LaravelIconifyApi;
 use function AbeTwoThree\LaravelIconifyApi\icon as namespacedIcon;
 
 use AbeTwoThree\LaravelIconifyApi\IconSets\IconSetNotFoundException;
+use AbeTwoThree\LaravelIconifyApi\IconSets\Remote\RemoteIconSets;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Blade;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\View\ViewException;
 
@@ -59,6 +61,24 @@ it('fetches the root once per api request even when found icons are not cached',
     $this->get('/iconify/api/lucide.json?icons=package')->assertOk();
 
     expect(requestsTo('lucide.json'))->toBe(1);
+});
+
+it('answers 200 with a rebuilt root when the cached summary is gone and every host is down', function () {
+    $this->get('/iconify/api/lucide.json?icons=package')->assertOk();
+    $summaryKey = collect(cachedKeys())->first(fn (string $key) => str_contains($key, ':meta:summary'));
+    Cache::store('array')->forget($summaryKey);
+    // A real second request gets a fresh scoped instance, which a second get() in one test does not.
+    app()->forgetScopedInstances();
+    $this->collections = fn () => Http::response('', 503);
+    $this->icons = fn () => Http::response('', 503);
+    $this->travel(RemoteIconSets::PREFIX_LIST_LIFETIME + 1)->seconds();
+
+    $this->get('/iconify/api/lucide.json?icons=package')
+        ->assertOk()
+        ->assertJsonPath('prefix', 'lucide')
+        ->assertJsonPath('width', 24)
+        ->assertJsonPath('height', 24)
+        ->assertJsonStructure(['icons' => ['package']]);
 });
 
 it('answers 404 for a set the hosts do not list', function () {

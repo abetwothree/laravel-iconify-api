@@ -35,6 +35,13 @@ class RemoteIconSets
     protected array $summaries = [];
 
     /**
+     * Summaries rebuilt from cached icons served by this instance, used only when no real summary can be had.
+     *
+     * @var array<array-key, TIconSetInfoSummary>
+     */
+    protected array $fallbackSummaries = [];
+
+    /**
      * Takes the fallback settings, the client that reaches the hosts, the cache, and the finder that reads set data.
      */
     public function __construct(
@@ -62,6 +69,7 @@ class RemoteIconSets
 
         $set = $this->config->iconSet($prefix);
         $cached = $this->cache->getIcons($set, $icons);
+        $this->rememberFallbackSummary($prefix, $cached['found']);
 
         if ($cached['not_found'] === []) {
             return $cached['found'];
@@ -92,9 +100,11 @@ class RemoteIconSets
     /**
      * Reads the root summary of a set that no configured source holds, from this request, the cache, then the hosts.
      *
+     * When all three fail, a root rebuilt from cached icons this instance served stands in, without `lastModified`.
+     *
      * @return TIconSetInfoSummary
      *
-     * @throws IconSetNotFoundException When the prefix is unsafe or unlisted, or the hosts are down or lack the set.
+     * @throws IconSetNotFoundException When the prefix is unsafe, or no summary can be had and no cached icon was served.
      */
     public function summary(string $prefix, IconSetNotFoundException $notFound): array
     {
@@ -115,11 +125,35 @@ class RemoteIconSets
         // A request for no names returns only the set's root, which is all a summary needs.
         $fetched = $this->fetch($prefix, []);
 
-        if ($fetched === null) {
-            throw $notFound;
+        if ($fetched !== null) {
+            return $fetched['summary'];
         }
 
-        return $fetched['summary'];
+        return $this->fallbackSummaries[$prefix] ?? throw $notFound;
+    }
+
+    /**
+     * Remembers a summary built from the root defaults of the first cached icon entry, if any.
+     *
+     * @param  TFoundIcons  $found
+     */
+    protected function rememberFallbackSummary(string $prefix, array $found): void
+    {
+        $entry = reset($found);
+
+        if ($entry === false) {
+            return;
+        }
+
+        $summary = ['prefix' => $prefix];
+
+        foreach (['left', 'top', 'width', 'height'] as $key) {
+            if (isset($entry['defaults'][$key])) {
+                $summary[$key] = $entry['defaults'][$key];
+            }
+        }
+
+        $this->fallbackSummaries[$prefix] = $summary;
     }
 
     /**
