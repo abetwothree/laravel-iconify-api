@@ -31,12 +31,12 @@ An icon works only where some source holds its set. To change the list, or to se
 
 | Rendering from | Use |
 | --- | --- |
+| Vue, React, Svelte or a web component | Iconify's component (`npm install @iconify/vue`, then `<Icon icon="mdi:github" />`), plus `@iconify` in the root Blade layout. See [On-demand JS components](#on-demand-js-components). |
 | A Blade view | `<x-icon name="heroicons:clock" class="size-4" />`, or `<x-icon :name="Heroicons::Clock" />` after `@use('IconifySet\Heroicons')` |
 | Blade, as a string | `{!! icon('heroicons:clock', ['class' => 'size-4']) !!}`. Print with `{!! !!}`: `{{ }}` escapes the SVG. |
 | PHP code | The facade `AbeTwoThree\LaravelIconifyApi\Facades\LaravelIconifyApi::icon($name, $options)`, or `use function AbeTwoThree\LaravelIconifyApi\icon;` |
-| Vue, React, Svelte or a web component | Iconify's component (`npm install @iconify/vue`, then `<Icon icon="mdi:github" />`), plus `@iconify` in the root Blade layout. See [On-demand JS components](#on-demand-js-components). |
 
-`<x-icon>` and `icon()` render on the server. They need no JavaScript and no `@iconify`.
+`<x-icon>` and `icon()` render on the server. They need no JavaScript and no `@iconify` directive. However, since it renders the SVG on the server, depending on the number of icons and the complexity of the SVGs, this may impact server performance.
 
 Names are `prefix:name`. In Heroicons v2 the bare name is the 24px outline (`heroicons:clock`); filled
 variants end in `-solid`, `-20-solid` or `-16-solid`. Every rendered `<svg>` carries
