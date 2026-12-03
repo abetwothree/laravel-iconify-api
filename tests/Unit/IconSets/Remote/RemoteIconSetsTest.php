@@ -438,3 +438,14 @@ it('builds the summary from the icons fetch of the same instance when found icon
         ['prefix' => 'lucide', 'host' => 'https://one.test'],
     )->once();
 });
+
+it('reads a name too long for a url as not found without sending it', function () {
+    $notFound = IconSetNotFoundException::forPrefix('lucide');
+    $long = str_repeat('a', 600);
+
+    $icons = remoteIconSets()->find('lucide', ['package', $long], $notFound);
+
+    expect($icons['package']['icons'])->toHaveKey('package')
+        ->and($icons[$long]['not_found'])->toBe([$long])
+        ->and(collect(Http::recorded())->every(fn (array $pair) => strlen($pair[0]->url()) <= RemoteIconSetClient::MAX_URL_BYTES))->toBeTrue();
+});

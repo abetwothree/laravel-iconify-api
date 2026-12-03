@@ -103,25 +103,29 @@ class RemoteIconSetClient
     /**
      * Splits names into groups whose request URL, built for the longest host, stays within the limit.
      *
+     * A name too long to fit a URL alone is never sent, so it reads as not found like any name a host omits.
+     *
      * @param  list<string>  $names
      * @return list<list<string>>
      */
     protected function batches(string $path, array $names): array
     {
-        if ($names === []) {
-            return [[]];
-        }
-
         $longestHost = array_reduce(
             $this->config->hosts,
             fn (int $longest, string $host): int => max($longest, strlen(rtrim($host, '/'))),
             0,
         );
         $budget = self::MAX_URL_BYTES - $longestHost - strlen($path) - 1;
+        $sendable = array_values(array_filter($names, fn (string $name): bool => strlen($this->query([$name])) <= $budget));
+
+        if ($sendable === []) {
+            return [[]];
+        }
+
         $batches = [];
         $current = [];
 
-        foreach ($names as $name) {
+        foreach ($sendable as $name) {
             $candidate = [...$current, $name];
 
             if ($current !== [] && strlen($this->query($candidate)) > $budget) {

@@ -117,6 +117,28 @@ it('splits a long batch so each url stays within the limit', function () {
         ->and(collect(Http::recorded())->every(fn (array $pair) => strlen($pair[0]->url()) <= RemoteIconSetClient::MAX_URL_BYTES))->toBeTrue();
 });
 
+it('never sends a name too long to fit a url alone, and fetches the rest', function () {
+    Http::fake(['one.test/*' => Http::response(['icons' => ['home' => ['body' => '<g/>']], 'aliases' => []])]);
+
+    $result = $this->client->icons('mdi', ['home', str_repeat('a', 600), 'star']);
+
+    expect($result['data']['icons'])->toHaveKey('home')
+        ->and(collect(Http::recorded())->every(fn (array $pair) => strlen($pair[0]->url()) <= RemoteIconSetClient::MAX_URL_BYTES))->toBeTrue()
+        ->and(requestsTo('home%2Cstar'))->toBe(1);
+});
+
+it('asks for the root only when every name is too long, never reporting the set missing', function () {
+    Http::fake(['one.test/*' => Http::response(['prefix' => 'mdi', 'width' => 24, 'icons' => [], 'aliases' => []])]);
+
+    $result = $this->client->icons('mdi', [str_repeat('a', 600)]);
+
+    expect($result)->not->toBeNull()
+        ->and($result['data']['width'])->toBe(24)
+        ->and(count(Http::recorded()))->toBe(1)
+        ->and(collect(Http::recorded())->every(fn (array $pair) => strlen($pair[0]->url()) <= RemoteIconSetClient::MAX_URL_BYTES))->toBeTrue();
+    Http::assertSent(fn (Request $r) => $r->url() === 'https://one.test/mdi.json?icons=');
+});
+
 it('builds urls from hosts with a trailing slash or a path', function () {
     $client = new RemoteIconSetClient(new RemoteFallbackConfig(true, ['https://api.test/', 'https://self.test/iconify'], 2.0));
     Http::fake(['api.test/*' => Http::response('', 500), 'self.test/*' => Http::response(['icons' => [], 'aliases' => []])]);
