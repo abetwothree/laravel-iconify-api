@@ -11,6 +11,9 @@ use IteratorAggregate;
 use JsonSerializable;
 
 /**
+ * Holds found icon entries; iterate with `foreach` for `IconEntry` objects, since `collect()` and `Arr::from()` yield
+ * `TIconEntryArray` arrays (Laravel checks `Arrayable` before `Traversable`).
+ *
  * @phpstan-import-type TIconEntryArray from IconEntry
  *
  * @implements IteratorAggregate<string, IconEntry>

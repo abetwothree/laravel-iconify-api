@@ -83,13 +83,8 @@ class RemoteIconSets
 
         $found = $this->iconFinder->findInData($prefix, $fetched->data, $cached->missing);
 
-        // Keyed by the requested names: PHP turns an icon named `24` into an int key, which setIcon() would reject.
-        foreach ($cached->missing as $icon) {
-            $entry = $found->get($icon);
-
-            if ($entry !== null) {
-                $this->cache->setIcon($set, $icon, $entry);
-            }
+        foreach ($found as $icon => $entry) {
+            $this->cache->setIcon($set, $icon, $entry);
         }
 
         return $cached->found->merge($found);

@@ -10,7 +10,11 @@ use JsonSerializable;
 /**
  * @phpstan-type TIconBuildAttributes = array{viewBox: string, width?: string, height?: string}
  * @phpstan-type TIconBuildViewBox = array{0: int|float, 1: int|float, 2: int|float, 3: int|float}
- * @phpstan-type TIconBuildResultArray = array{attributes: TIconBuildAttributes, viewBox: TIconBuildViewBox, body: string}
+ * @phpstan-type TIconBuildResultArray = array{
+ *     attributes: TIconBuildAttributes,
+ *     viewBox: TIconBuildViewBox,
+ *     body: string,
+ * }
  *
  * @implements Arrayable<string, TIconBuildAttributes|TIconBuildViewBox|string>
  */

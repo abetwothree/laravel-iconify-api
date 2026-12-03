@@ -71,8 +71,8 @@ final readonly class IconEntry implements Arrayable, JsonSerializable
         $icons = $value['icons'];
         /** @var TAliases $aliases */
         $aliases = $value['aliases'];
-        /** @var TIconDefaults|null $defaults */
 
+        /** @var TIconDefaults|null $defaults */
         return new self($icons, $aliases, $defaults, $notFound);
     }
 

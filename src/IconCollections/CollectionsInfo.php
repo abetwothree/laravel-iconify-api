@@ -18,7 +18,9 @@ class CollectionsInfo
     /**
      * Reads the info of every listed set, skipping a prefix a custom source lists but cannot find.
      *
-     * @return array<string, IconSetInfo>
+     * A digits-only prefix becomes an int key, so read the prefix from `IconSetInfo::$prefix`, not the key.
+     *
+     * @return array<array-key, IconSetInfo>
      */
     public function get(): array
     {
