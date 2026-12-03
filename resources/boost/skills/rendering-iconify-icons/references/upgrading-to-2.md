@@ -1,0 +1,95 @@
+# Upgrading an app from 1.x to 2.0
+
+Work through every step. Each one names how to detect whether it applies.
+
+## 1. Laravel and PHP
+
+Version 2.0 needs PHP 8.4 or later, and Laravel 12.x or Laravel 13.45 or later. PHP 8.6 needs Laravel 13.45 or
+later. Upgrade Laravel before this package.
+
+## 2. Move `icons_location` into `sources`
+
+Detection: the published `config/iconify-api.php` has an `icons_location` key.
+
+Until 3.0, a leftover non-empty `icons_location` still works: it replaces the `path` of the `npm-icon-sets` and
+`npm-collection` sources, and boot raises an `E_USER_DEPRECATED` notice. Laravel sends that notice to the
+`deprecations` log channel, which is off by default, so nothing visible warns about it. Move the value anyway.
+
+- If it is the default, `base_path('node_modules')`, delete the key.
+- Otherwise, move the value into the `path` of both npm sources, keep the Composer sources, and delete the key.
+  Folders laid out as `{value}/@iconify-json/{prefix}` keep working unchanged:
+
+```php
+'sources' => [
+    ['source' => 'npm-icon-sets', 'path' => resource_path('iconify')],
+    ['source' => 'npm-collection', 'path' => resource_path('iconify')],
+    ['source' => 'composer-icon-sets'],
+    ['source' => 'composer-collection'],
+],
+```
+
+If the config has no `sources` key yet, add it. A config without one gets the default list, which reads
+`node_modules` and ignores a custom folder once `icons_location` is gone.
+
+## 3. Clear the icon cache once
+
+Run `php artisan cache:clear` once after deploying 2.0. Pass the store if `cache_store` names a non-default one,
+for example `php artisan cache:clear redis`. Version 1.x entries had no expiry, and 2.0 never reads them again.
+
+## 4. Remove icon cache clears from scripts
+
+Detection: a deploy or update script runs `cache:clear` after `npm update`, `composer update` or a set copy, or on
+every release, for icons.
+
+Version 2.0 cache keys follow each set's installed version, and the package no longer caches file paths, so
+updating a set or deploying into a new folder needs no clear. Remove the step if icons were its only reason. Keep
+it if the script clears the cache for something else.
+
+## 5. Update tests and monitoring for 404
+
+Detection: a test or alert expects a 500 from the icon API for a set that is not installed.
+
+The API now answers 404 with `{"error": "Could not find the icons file for the set: {prefix}"}` on
+`/iconify/api/{prefix}.json`, `/iconify/api/{prefix}/icons.json` and `/iconify/api/collection?prefix=…`.
+
+```php
+$this->get('/iconify/api/not-a-set.json?icons=x')
+    ->assertNotFound()
+    ->assertJson(['error' => 'Could not find the icons file for the set: not-a-set']);
+```
+
+`icon()`, `<x-icon>` and the facade still throw, now an
+`AbeTwoThree\LaravelIconifyApi\IconSets\IconSetNotFoundException` with the same message. It extends
+`RuntimeException`, so code that catches `Exception` still catches it.
+
+A prefix that is empty, a lone `.`, or holds `/`, `\`, `:`, `..` or a control character is now treated as a
+missing set.
+
+## 6. Code that used removed extension points
+
+Detection: app code calls any of these.
+
+- `LaravelIconifyApi::iconsLocation()`, `fullSetLocation()`, `fullSetsJsonLocation()`, `singleSetLocation()`,
+  `singleSetJsonLocation()`, or the static `$fullSetFolder` and `$singleSetFolder`.
+- `Icons\Contracts\IconSetsFileFinder`, `Icons\IconSetsFileFinder` or `Icons\IconSetsFileFinderCached`.
+- `CacheRepository::getFileSet()` or `setFileSet()`.
+
+To find where a set lives, resolve `AbeTwoThree\LaravelIconifyApi\IconSets\Contracts\IconSetResolver` and call
+`resolve($prefix)`. The returned `IconSet` has `iconsFile` and `infoFile`. The `CacheRepository` icon and info
+methods now take that `IconSet` where they took a prefix string.
+
+## 7. Smaller changes
+
+- Found icons, set info and set summaries now expire after `found_cache_ttl`, 30 days. Set it to `null` to keep
+  them forever, as 1.x did.
+- An app wrapper helper typed `string $name` must widen to `string|BackedEnum $name` to pass icon enums through.
+- `iconify-api.enabled = false` no longer breaks `icon()` and the facade.
+
+## 8. Check
+
+```bash
+php artisan about --only=iconify
+curl -s "http://127.0.0.1:8000/iconify/api/collections"
+```
+
+Each source that should hold sets shows a count above 0, and the collections list has every prefix the app uses.

@@ -2,27 +2,36 @@
 name: rendering-iconify-icons
 description: >
     Use when adding, changing or debugging icons in a Laravel app that has abetwothree/laravel-iconify-api
-    installed: Blade `<x-icon>` or `icon()`, the `@iconify` directive, Iconify's Vue, React or web components, or
-    `@iconify-json/*` icon sets. Also use when an icon renders blank or stale, a page returns 500 with "Could not
-    find the icons file for the set", icons must not load from api.iconify.design, a CSP blocks icons, a deploy
-    drops node_modules, or PHP reports "Cannot redeclare function icon()".
-compatibility: abetwothree/laravel-iconify-api (PHP 8.4+, Laravel 11, 12 or 13).
+    installed: Blade `<x-icon>` or `icon()`, `IconifySet\*` icon enums, the `@iconify` directive, Iconify's Vue,
+    React or web components, or installing `iconify-set/*` Composer or `@iconify-json/*` npm icon sets. Also use
+    when an icon renders blank, a page fails with "Could not find the icons file for the set", the icon API answers
+    404 for a set, icons must not load from api.iconify.design, a CSP blocks icons, a deploy drops node_modules, the
+    app needs its own icon set, config still has `icons_location`, or PHP reports "Cannot redeclare function icon()".
+compatibility: abetwothree/laravel-iconify-api 2.x (PHP 8.4+, Laravel 12 or 13.45+).
 ---
 
 # Iconify icons in Laravel
 
 `abetwothree/laravel-iconify-api` renders Iconify icons from one set of data in two ways: as inline SVG on the
 server (`<x-icon>`, `icon()`), and as an Iconify API at `/iconify/api` that Iconify's on-demand JS components
-call instead of `api.iconify.design`. Both read the icon set's JSON file from disk at runtime, on every cache
-miss: `{icons_location}/@iconify-json/{prefix}/icons.json` first, then
-`{icons_location}/@iconify/json/json/{prefix}.json`. `icons_location` defaults to `base_path('node_modules')`.
-An icon works only where its set file exists.
+call instead of `api.iconify.design`. Both read the icon set's JSON from disk at runtime, on every cache miss.
+
+The package looks for a set in an ordered list of sources and uses the first one that holds its prefix. The default
+order is:
+
+1. `npm-icon-sets`: `node_modules/@iconify-json/{prefix}`
+2. `npm-collection`: `node_modules/@iconify/json`
+3. `composer-icon-sets`: Composer packages of type `iconify-set`, such as `iconify-set/{prefix}`
+4. `composer-collection`: the `iconify/json` Composer package
+
+An icon works only where some source holds its set. To change the list, or to serve the app's own sets, read
+[references/icon-set-sources.md](references/icon-set-sources.md).
 
 ## Pick the entry point
 
 | Rendering from | Use |
 | --- | --- |
-| A Blade view | `<x-icon name="heroicons:clock" class="size-4" />` |
+| A Blade view | `<x-icon name="heroicons:clock" class="size-4" />`, or `<x-icon :name="Heroicons::Clock" />` after `@use('IconifySet\Heroicons')` |
 | Blade, as a string | `{!! icon('heroicons:clock', ['class' => 'size-4']) !!}`. Print with `{!! !!}`: `{{ }}` escapes the SVG. |
 | PHP code | The facade `AbeTwoThree\LaravelIconifyApi\Facades\LaravelIconifyApi::icon($name, $options)`, or `use function AbeTwoThree\LaravelIconifyApi\icon;` |
 | Vue, React, Svelte or a web component | Iconify's component (`npm install @iconify/vue`, then `<Icon icon="mdi:github" />`), plus `@iconify` in the root Blade layout. See [On-demand JS components](#on-demand-js-components). |
@@ -33,19 +42,51 @@ Names are `prefix:name`. In Heroicons v2 the bare name is the 24px outline (`her
 variants end in `-solid`, `-20-solid` or `-16-solid`. Every rendered `<svg>` carries
 `class="iconify iconify--{provider} iconify--{prefix}"` with your own `class` merged in.
 
-## Install one icon set per prefix
+## Icon enums from Composer sets
 
-```bash
-npm install @iconify-json/mdi
+Each `iconify-set/{prefix}` package ships `IconifySet\{Prefix}`, a string-backed enum with one case per icon. Each
+case's value is the `prefix:name` string. `icon()`, the facade, the namespaced function and `<x-icon :name>` all
+take a case in place of the string:
+
+```php
+use IconifySet\Mdi;
+
+$svg = icon(Mdi::AccountCheck, ['class' => 'size-4']);
 ```
 
+- The class name is the studly-cased prefix: `mdi` is `Mdi`, `fa6-solid` is `Fa6Solid`, `simple-icons` is
+  `SimpleIcons`.
+- A case name capitalises each dash-separated part of the icon name, and puts `_` before a part that starts with
+  a digit: `heroicons:truck` is `Heroicons::Truck`, `heroicons:academic-cap-16-solid` is
+  `Heroicons::AcademicCap_16Solid`.
+- To find a case, search the enum file for the string value:
+  `grep -n "'heroicons:truck'" vendor/iconify-set/heroicons/src/Heroicons.php`.
+
+When the set is a Composer package, use the enum for a fixed icon. A misspelled case is a PHP error that PHPStan
+also reports, while a misspelled string renders nothing and logs nothing. Names that come from data stay strings.
+JS components take the string, so pass `Heroicons::Truck->value` to them. An int-backed enum throws an
+`InvalidArgumentException`.
+
+## Install one icon set per prefix
+
+Use the package manager the app already uses for icon sets:
+
+1. The app has `iconify-set/*` packages in `composer.json`: run `composer require iconify-set/{prefix}`.
+2. The app has `@iconify-json/*` packages in `package.json` and no Composer sets: run
+   `npm install @iconify-json/{prefix}`.
+3. The app has neither: run `composer require iconify-set/{prefix}`. It brings the enum, and
+   `composer install --no-dev` keeps it, so production needs no `node_modules` for icons.
+
 - Install every prefix the app uses, including prefixes used only by JS components. The browser fetches icons
-  from `/iconify/api`, and that endpoint reads the set on the server. The JS bundle never imports the set.
-- Keep sets in `dependencies`, which is where a plain `npm install` puts them. They are runtime data for PHP,
-  and a production prune removes `devDependencies`.
-- A single set is under a few MB. The full `@iconify/json` (every set, about 400 MB) also works; keep it only
-  if the app already uses it.
-- `GET /iconify/api/collections` lists the installed sets.
+  from `/iconify/api`, and that endpoint reads the set on the server. The JS bundle never imports the set, so a
+  Composer set serves Vue and React components too.
+- Keep sets in Composer's `require` or npm's `dependencies`, never `require-dev` or `devDependencies`. They are
+  runtime data for PHP, and `composer install --no-dev` and `npm prune --omit=dev` remove dev packages.
+- The full collections, `iconify/json` and `@iconify/json`, hold every Iconify set and are hundreds of MB. They
+  also work; keep one only if the app already uses it.
+- A set installed through both npm and Composer is read from npm, the earlier source.
+- `GET /iconify/api/collections` lists every installed set. `php artisan about --only=iconify` lists each
+  source with how many sets it holds.
 
 ## What a missing icon does
 
@@ -53,16 +94,19 @@ npm install @iconify-json/mdi
 | --- | --- | --- | --- |
 | Name not in an installed set | `''` | renders nothing | 200, name listed under `not_found` |
 | Not an icon name: blank, `:clock`, `heroicons:`, or one word with no colon or dash (`box`) | `''` | renders nothing | n/a |
-| Set not installed | throws `Could not find the icons file for the set: {prefix}` | 500 page (`ViewException`) | 500 |
+| No source holds the set, or the prefix is mistyped | throws `IconSetNotFoundException`: `Could not find the icons file for the set: {prefix}` | 500 page (`ViewException`) | 404, `{"error": "Could not find the icons file for the set: {prefix}"}` |
+
+`GET /iconify/api/collection?prefix={prefix}` also answers 404 for a set no source holds. The exception's full
+name is `AbeTwoThree\LaravelIconifyApi\IconSets\IconSetNotFoundException`, and it extends `RuntimeException`.
 
 A name without a colon is read as `prefix-name`: `heroicons-clock` works, but `user-circle` looks for a set
 called `user` and throws.
 
-A blank icon means a wrong icon name. A 500 that names a set means that set is not installed, or the prefix is
-mistyped (`heroicon:clock`). For a missing set, run `npm install @iconify-json/{prefix}`. If `icons_location`
-points somewhere other than `node_modules`, also copy the new set's folder there. The failed lookup is not cached,
-so the icon renders on the next request without a `cache:clear`. An icon in a shared layout takes
-every page down with it.
+A blank icon means a wrong icon name. An exception or 404 that names a set means no source holds that set, or the
+prefix is mistyped (`heroicon:clock`). Install the set as described above. If `sources` in
+`config/iconify-api.php` points somewhere other than the defaults, put the set where those sources read. The
+failed lookup is not cached, so the icon renders on the next request without a `cache:clear`. An icon in a shared
+layout takes every page down with it.
 
 ## Options
 
@@ -108,46 +152,39 @@ scripts, and that `/iconify/api/{prefix}.json?icons=a,b` returns both icons with
 `@iconify` adds the nonce from `Vite::cspNonce()` by itself. An app that calls `Vite::useCspNonce()`, directly
 or through spatie/laravel-csp, needs nothing more. For a nonce from anywhere else, pass it: `@iconify($nonce)`.
 A missing nonce shows up as an inline script refused by `script-src`, followed by a refused connection to
-`api.iconify.design`. After upgrading this package, run `php artisan view:clear` once.
+`api.iconify.design`.
 
 ## Caching
 
-Found icons stay in Laravel's cache (`cache_store`) with no expiry. Misses expire after `not_found_cache_ttl`
-(300 s). Nothing watches the set files, so clear the icon cache after `npm update` of a set, after upgrading an
-`@iconify-json/*` package, and after upgrading this package. A hard refresh and `view:clear` leave the old icon in
-place.
+Found icons, set info and set summaries stay in Laravel's cache (`cache_store`) for `found_cache_ttl`, 30 days by
+default. Misses expire after `not_found_cache_ttl`, 300 seconds.
 
-To clear the icon cache, run `php artisan cache:clear`. If `cache_store` in `config/iconify-api.php` names a store
-other than the default, pass that store, for example `php artisan cache:clear redis`: a plain `cache:clear` empties
-only the default store.
+Every cache key carries a token made from the set's source and installed version. So `composer update` or
+`npm update` of a set, and moving a set between npm and Composer, read fresh entries and never serve an old
+drawing. Do not add `cache:clear` for icon set updates or for zero-downtime deploys: the package caches no file
+paths. Old entries age out with `found_cache_ttl`.
+
+Run `php artisan cache:clear` only in these cases:
+
+- Once, after upgrading this package from 1.x. See [references/upgrading-to-2.md](references/upgrading-to-2.md).
+- After editing a set served by a `path` source twice within one second. Its token follows file modification
+  times, which count whole seconds.
+
+If `cache_store` names a store other than the default, pass it, for example `php artisan cache:clear redis`. A
+plain `cache:clear` empties only the default store.
 
 ## Production deploys
 
-The set files must exist on the server at runtime. A deploy that builds assets and then drops `node_modules`
-returns 500 on every page with an `<x-icon>`. Both fixes keep icons self-hosted:
-
-1. **Ship the production `node_modules`.** With the sets in `dependencies`, run
-   `npm ci && npm run build && npm prune --omit=dev`, and deploy what remains. In a Docker multi-stage build,
-   end the assets stage with `RUN npm prune --omit=dev` and add
-   `COPY --from=assets /app/node_modules ./node_modules` to the final stage. Copying only
-   `node_modules/@iconify-json` also works.
-2. **Ship the JSON with the app.** Copy each set's folder into a committed directory, for example
-   `node_modules/@iconify-json/mdi` to `resources/iconify/@iconify-json/mdi`, and set
-   `'icons_location' => resource_path('iconify')` in `config/iconify-api.php`. Production then needs no npm.
-   Refresh the copy when a set updates.
-
-The cache does not replace the files: any icon not requested since the last `cache:clear` reads its set file.
-
-The package also caches each set file's absolute path, with no expiry. Where the cache survives a deploy, clear the
-icon cache whenever that path changes: after switching `icons_location`, and on every deploy that puts the app in a
-new directory, as zero-downtime deploys do. Otherwise icons not cached yet read the old path and fail once those
-files are gone. A deploy that starts with an empty cache needs nothing extra.
+The set files must exist on the server at runtime. Composer sets in `require` already do: `composer install
+--no-dev` installs them. npm sets do not survive a deploy that builds assets and then drops `node_modules`, and
+every page with an `<x-icon>` fails. Read [references/deploying.md](references/deploying.md) before changing a
+deploy, a Dockerfile or where sets are installed.
 
 ## The app already has a global `icon()`
 
 Composer loads the package's `icon()` before the app's own helper files. An unguarded app `icon()` fails with
 `Cannot redeclare function icon()`. A `function_exists` guard stops the error but sends every existing call to
-the package's `icon(string $name, array $options = [])`: `icon('box')` renders `''` and
+the package's `icon(string|BackedEnum $name, array $options = [])`: `icon('box')` renders `''` and
 `icon('user', 'text-gray-400')` throws a `TypeError`. Rename the app's helper, for example to `fa_icon()`, and
 update its call sites. Code that must not depend on the global name can use the facade or the namespaced
 function.
@@ -158,10 +195,21 @@ component with `inline.component.name`.
 ## Checks
 
 ```bash
+php artisan about --only=iconify
 php artisan tinker --execute="echo \AbeTwoThree\LaravelIconifyApi\Facades\LaravelIconifyApi::icon('mdi:truck-fast');"
 curl -s "http://127.0.0.1:8000/iconify/api/mdi.json?icons=truck-fast,github"
 curl -s "http://127.0.0.1:8000/iconify/api/collections"
 ```
 
-The first prints a non-empty `<svg …>`, or throws if the set is missing. The second lists both icons, with
-nothing under `not_found`. The third lists the installed sets.
+The first lists each source and how many sets it holds. The second prints a non-empty `<svg …>`, or throws if no
+source holds the set. The third lists both icons, with nothing under `not_found`. The fourth lists the installed
+sets.
+
+## References
+
+- [references/deploying.md](references/deploying.md): production deploys, Docker images, zero-downtime releases,
+  and switching an app from npm sets to Composer sets.
+- [references/icon-set-sources.md](references/icon-set-sources.md): the `sources` config, the app's own icon sets
+  (`path` source), custom source classes, prefix rules, and icon sets you do not fully trust.
+- [references/upgrading-to-2.md](references/upgrading-to-2.md): an app moving from 1.x, a config that still has
+  `icons_location`, and tests that expect a 500 for a missing set.
