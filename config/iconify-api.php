@@ -40,26 +40,30 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Iconify Icons Sets Location
+    | Icon Set Sources
     |--------------------------------------------------------------------------
-    | This package will lets you handle downloading the icon sets
-    | from NPM. In rare situations, you may want to change the location where
-    | icon sets are downloaded.
+    | Where icon sets are loaded from, tried in order: the first source that
+    | holds a prefix wins. The built-in sources are `npm-icon-sets`
+    | (`@iconify-json/*`), `npm-collection` (`@iconify/json`),
+    | `composer-icon-sets` (packages of type `iconify-set`),
+    | `composer-collection` (`iconify/json`) and `path` (a plain folder).
+    | A custom source is a class implementing
+    | `AbeTwoThree\LaravelIconifyApi\IconSets\Contracts\IconSetSource`; it receives its
+    | whole entry as the `$options` constructor argument.
     |
-    | By default, the package will find the icon sets in your `node_modules`
-    | directory at the root of your project but you're free to change this.
-    |
-    | Iconify allows you to install individual icon sets or all of them.
-    | This package will work with both scenarios. It will default to using the
-    | icons the individual icon set installs, otherwise it will use the icons
-    | from the full `@iconify/json` package.
-    |
-    | See this link for information on installing all the sets or specific sets:
-    | https://github.com/unplugin/unplugin-icons?tab=readme-ov-file#icons-data
+    | Upgrading from 1.x: a leftover `icons_location` still replaces the npm
+    | paths until 3.0, and raises a deprecation notice at boot.
     |
     */
 
-    'icons_location' => base_path('node_modules'),
+    'sources' => [
+        ['source' => 'npm-icon-sets', 'path' => base_path('node_modules')],
+        ['source' => 'npm-collection', 'path' => base_path('node_modules')],
+        ['source' => 'composer-icon-sets'],
+        ['source' => 'composer-collection'],
+        // ['source' => 'path', 'path' => resource_path('icons')],
+        // ['source' => App\Icons\MyIconSetSource::class],
+    ],
 
     /*
     |--------------------------------------------------------------------------
@@ -103,12 +107,12 @@ return [
     | the icon() helper, the namespaced AbeTwoThree\LaravelIconifyApi\icon()
     | function, LaravelIconifyApi::icon() or the <x-icon> Blade component.
     |
-    | The helpers and the facade are always available while the package is
-    | enabled (`iconify-api.enabled`, `ICONIFY_API_ENABLED`). `enabled` and
-    | `component` only control the Blade component. `defaults` apply to every
-    | one of them and support any SVG attribute (for example class, data-*,
-    | style) as well as any render option (width, height, rotate, flip,
-    | inline, color).
+    | The helpers and the facade are always available. `iconify-api.enabled`
+    | (`ICONIFY_API_ENABLED`) turns off the API routes, `@iconify` and
+    | `<x-icon>`. `inline.enabled` and `inline.component` only control the
+    | Blade component. `defaults` apply to every one of them and support any
+    | SVG attribute (for example class, data-*, style) as well as any render
+    | option (width, height, rotate, flip, inline, color).
     |
     */
 
@@ -149,9 +153,11 @@ return [
     | some reason you would like to change this prefix, you can do so here.
     |
     | The format of Iconify API cache keys is:
-    | {cache-prefix}:{icon-set-prefix}:icon:{shape-version}:{icon-name} for icons, and
-    | {cache-prefix}:{icon-set-prefix}:meta:{info|summary|file:{type}} for icon set
-    | metadata. While `reject_unsafe_bodies` is on, {shape-version} is `2s`.
+    | {cache-prefix}:{icon-set-prefix}:{token}:icon:{shape-version}:{icon-name} for
+    | icons, and {cache-prefix}:{icon-set-prefix}:{token}:meta:{info|summary} for
+    | icon set metadata. The token is derived from the set's source and installed
+    | version, so an update never serves an old entry. While `reject_unsafe_bodies`
+    | is on, {shape-version} is `2s`.
     |
     */
 
@@ -159,19 +165,21 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Cached miss lifetime
+    | Cached lifetimes
     |--------------------------------------------------------------------------
-    | How many seconds a "this icon does not exist" result stays cached. A found
-    | icon never expires — it cannot change while the installed version of the icon
-    | set stays the same — but a miss can be minted for any name a caller invents, so
-    | it is kept only briefly. Set this to 0 to stop caching misses entirely.
+    | `found_cache_ttl` is how many seconds a found icon, icon set info and icon
+    | set summary stay cached. Cache keys follow the installed version of the set,
+    | so `npm update` or a move between sources never serves a stale entry and no
+    | `cache:clear` is needed. The TTL only lets entries of old versions age out.
+    | Set it to null to keep entries forever, or 0 to stop caching them.
     |
-    | Nothing keys off the icon set file, so upgrading an icon package does not
-    | invalidate anything. Run `php artisan cache:clear` after `npm update
-    | @iconify/json` or after upgrading an `@iconify-json/*` package, or a redrawn
-    | icon keeps serving its old body.
+    | `not_found_cache_ttl` is how many seconds a "this icon does not exist" result
+    | stays cached. A miss can be minted for any name a caller invents, so it is
+    | kept only briefly. Set this to 0 to stop caching misses entirely.
     |
     */
+
+    'found_cache_ttl' => 2592000,
 
     'not_found_cache_ttl' => 300,
 

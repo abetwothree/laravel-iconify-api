@@ -51,6 +51,30 @@ class IconDataResolver
     ];
 
     /**
+     * JavaScript's `!!value`, which mergeTransformations() and IconSetInfoSummaryFinder depend on.
+     *
+     * The float branch is not redundant: the strict comparisons are type-sensitive, so
+     * `0.0 !== 0` and a float zero would read as truthy — an icon set written
+     * `"hFlip": 0.0` would mirror an icon upstream leaves alone. `NAN` needs the same
+     * branch, being falsy in JavaScript but passing every strict comparison here.
+     *
+     * Loose comparison is not the fix: `'0' != 0` is false in PHP 8 but `'0'` is truthy
+     * in JavaScript, which introduces the opposite bug. The parity harness cannot cover
+     * this either — `JSON.stringify` emits a float zero as `0`, so only a hand-written
+     * icon set can carry one.
+     *
+     * @phpstan-assert-if-true !null $value
+     */
+    public static function truthy(mixed $value): bool
+    {
+        if (is_float($value)) {
+            return $value !== 0.0 && ! is_nan($value);
+        }
+
+        return $value !== null && $value !== false && $value !== 0 && $value !== '';
+    }
+
+    /**
      * Resolve an icon name against icon/alias data, then merge icon set root defaults.
      *
      * @param  TIconData  $iconData
@@ -163,11 +187,11 @@ class IconDataResolver
     {
         $result = [];
 
-        if ($this->truthy($parent['hFlip'] ?? null) !== $this->truthy($child['hFlip'] ?? null)) {
+        if (self::truthy($parent['hFlip'] ?? null) !== self::truthy($child['hFlip'] ?? null)) {
             $result['hFlip'] = true;
         }
 
-        if ($this->truthy($parent['vFlip'] ?? null) !== $this->truthy($child['vFlip'] ?? null)) {
+        if (self::truthy($parent['vFlip'] ?? null) !== self::truthy($child['vFlip'] ?? null)) {
             $result['vFlip'] = true;
         }
 
@@ -182,27 +206,5 @@ class IconDataResolver
         }
 
         return $result;
-    }
-
-    /**
-     * JavaScript's `!!value`, which the flip merge above depends on.
-     *
-     * The float branch is not redundant: the strict comparisons are type-sensitive, so
-     * `0.0 !== 0` and a float zero would read as truthy — an icon set written
-     * `"hFlip": 0.0` would mirror an icon upstream leaves alone. `NAN` needs the same
-     * branch, being falsy in JavaScript but passing every strict comparison here.
-     *
-     * Loose comparison is not the fix: `'0' != 0` is false in PHP 8 but `'0'` is truthy
-     * in JavaScript, which introduces the opposite bug. The parity harness cannot cover
-     * this either — `JSON.stringify` emits a float zero as `0`, so only a hand-written
-     * icon set can carry one.
-     */
-    protected function truthy(mixed $value): bool
-    {
-        if (is_float($value)) {
-            return $value !== 0.0 && ! is_nan($value);
-        }
-
-        return $value !== null && $value !== false && $value !== 0 && $value !== '';
     }
 }

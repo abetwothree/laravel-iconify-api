@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use AbeTwoThree\LaravelIconifyApi\Components\Icon;
 use AbeTwoThree\LaravelIconifyApi\LaravelIconifyApiServiceProvider;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\View;
@@ -15,6 +16,22 @@ class ExistingIconComponent extends Component
     }
 }
 
+/**
+ * Installs a temp npm set whose one icon body holds a Blade echo as the only source, and returns the set's prefix.
+ */
+function installBladeProbeSet(): string
+{
+    // Letters only, so the prefix in the rendered class can never spell the marker's result.
+    $prefix = 'blade-probe-'.strtr(bin2hex(random_bytes(4)), '0123456789', 'ghijklmnop');
+    $base = temporaryDirectory();
+
+    writeSplitSet($base.'/@iconify-json', $prefix, ['probe' => ['body' => '<text>{{ 7*191 }}</text>']]);
+
+    useIconSources([['source' => 'npm-icon-sets', 'path' => $base]]);
+
+    return $prefix;
+}
+
 it('renders svg with icon blade component', function () {
     $svg = Blade::render('<x-icon name="heroicons:clock" />', [], true);
 
@@ -23,6 +40,24 @@ it('renders svg with icon blade component', function () {
         ->toContain('<svg ')
         ->toContain('viewBox=')
         ->toContain('</svg>');
+});
+
+it('prints exactly what icon() renders, with no trailing newline', function () {
+    expect(Blade::render('<x-icon name="heroicons:clock" />', [], true))->toBe(icon('heroicons:clock'));
+});
+
+it('prints attribute values verbatim instead of compiling them as blade', function () {
+    $svg = Blade::render('<x-icon name="heroicons:clock" :title="$title" />', ['title' => '{{ 7*191 }}'], true);
+
+    expect($svg)->toContain('title="{{ 7*191 }}"')->not->toContain('1337');
+});
+
+it('prints icon bodies verbatim instead of compiling them as blade', function () {
+    $prefix = installBladeProbeSet();
+
+    $svg = Blade::render("<x-icon name=\"{$prefix}:probe\" />", [], true);
+
+    expect($svg)->toContain('<text>{{ 7*191 }}</text>')->not->toContain('1337');
 });
 
 it('forwards custom attributes and class to blade component', function () {
@@ -112,6 +147,9 @@ it('does not override an existing anonymous component with a hyphenated name', f
         ->with('components.existing-icon')
         ->andReturn(true);
 
+    // Booting the provider registers the package's view namespace on the mocked factory.
+    View::shouldReceive('addNamespace')->withArgs(fn (string $namespace): bool => $namespace === 'iconify-api');
+
     config()->set('iconify-api.inline.component.name', 'existing-icon');
     app()->register(LaravelIconifyApiServiceProvider::class, force: true);
 
@@ -126,4 +164,10 @@ it('supports flip aliases as blade attributes', function () {
 
     expect($svg)->toContain('scale(-1 1)');
     expect($svg)->not->toContain('h-flip=');
+});
+
+it('keeps the rendering service out of the component view data', function () {
+    $component = app()->make(Icon::class, ['name' => 'heroicons:clock']);
+
+    expect($component->data())->not->toHaveKey('renderer')->toHaveKey('name');
 });

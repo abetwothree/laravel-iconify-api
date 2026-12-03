@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use AbeTwoThree\LaravelIconifyApi\Facades\LaravelIconifyApi;
+use AbeTwoThree\LaravelIconifyApi\Tests\Fixtures\Sources\UnfindableIconSetSource;
 
 it('tests loading the full collections', function () {
     $response = test()->get(route('iconify-api.collections.index'));
@@ -20,12 +20,12 @@ it('tests loading the full collections', function () {
 });
 
 it('tests loading full collection from individual sets', function () {
-    LaravelIconifyApi::partialMock()
-        ->shouldReceive('fullSetLocation')
-        ->andReturn('wrong/path');
+    useIconSources([['source' => 'npm-icon-sets', 'path' => nodeModulesPath()]]);
 
     $response = test()->get(route('iconify-api.collections.index'));
     $response->assertStatus(200);
+
+    expect(array_keys($response->json()))->toBe(['heroicons', 'mdi']);
 
     $response->assertJsonStructure([
         '*' => [
@@ -67,4 +67,19 @@ it('rejects a prefix parameter that is not a string', function () {
     $response->assertStatus(400);
 
     expect($response->json('error'))->toBe('The prefix parameter must be a string');
+});
+
+it('skips a prefix a custom source lists but cannot find', function () {
+    $root = temporaryDirectory();
+    writeSplitSet($root, 'real');
+    useIconSources([
+        ['source' => 'path', 'path' => $root],
+        ['source' => UnfindableIconSetSource::class, 'prefixes' => ['ghost']],
+    ]);
+
+    $response = test()->get(route('iconify-api.collections.index'));
+
+    $response->assertOk();
+
+    expect(array_keys($response->json()))->toBe(['real']);
 });

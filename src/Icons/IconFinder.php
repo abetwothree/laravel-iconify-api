@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace AbeTwoThree\LaravelIconifyApi\Icons;
 
 use AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconFinder as IconFinderContract;
-use AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconSetsFileFinder as IconSetsFileFinderContract;
+use AbeTwoThree\LaravelIconifyApi\IconSets\Contracts\IconSetResolver as IconSetResolverContract;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -25,14 +25,17 @@ class IconFinder implements IconFinderContract
      */
     protected const ROOT_DEFAULT_PROPS = ['left', 'top', 'width', 'height', 'rotate', 'hFlip', 'vFlip'];
 
+    /**
+     * Takes the resolver that locates each icon set's files.
+     */
     public function __construct(
-        protected IconSetsFileFinderContract $iconSetsFileFinder
+        protected IconSetResolverContract $resolver
     ) {}
 
     /** {@inheritDoc} */
     public function find(string $prefix, array $icons): array
     {
-        $iconFile = $this->iconSetsFileFinder->find($prefix);
+        $iconFile = $this->resolver->resolve($prefix)->iconsFile;
 
         /** @var TIconSetData $iconsData */
         $iconsData = json_decode((string) file_get_contents($iconFile), true);
