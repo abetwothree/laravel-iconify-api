@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use AbeTwoThree\LaravelIconifyApi\Data\FoundIcons;
+use AbeTwoThree\LaravelIconifyApi\Data\IconName;
 use AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconFinder;
 use AbeTwoThree\LaravelIconifyApi\Icons\IconSvgRenderer;
 
@@ -13,35 +14,15 @@ it('parses iconify icon name formats', function () {
     $parse = new ReflectionMethod($renderer, 'parseIconName');
     $parse->setAccessible(true);
 
-    expect($parse->invoke($renderer, '@custom:mdi:home'))->toBe([
-        'provider' => 'custom',
-        'prefix' => 'mdi',
-        'name' => 'home',
-    ]);
+    expect($parse->invoke($renderer, '@custom:mdi:home'))->toEqual(new IconName('custom', 'mdi', 'home'));
 
-    expect($parse->invoke($renderer, 'custom:mdi:home'))->toBe([
-        'provider' => 'custom',
-        'prefix' => 'mdi',
-        'name' => 'home',
-    ]);
+    expect($parse->invoke($renderer, 'custom:mdi:home'))->toEqual(new IconName('custom', 'mdi', 'home'));
 
-    expect($parse->invoke($renderer, 'mdi:home'))->toBe([
-        'provider' => '',
-        'prefix' => 'mdi',
-        'name' => 'home',
-    ]);
+    expect($parse->invoke($renderer, 'mdi:home'))->toEqual(new IconName('', 'mdi', 'home'));
 
-    expect($parse->invoke($renderer, 'mdi-home'))->toBe([
-        'provider' => '',
-        'prefix' => 'mdi',
-        'name' => 'home',
-    ]);
+    expect($parse->invoke($renderer, 'mdi-home'))->toEqual(new IconName('', 'mdi', 'home'));
 
-    expect($parse->invoke($renderer, 'invalid-name'))->toBe([
-        'provider' => '',
-        'prefix' => 'invalid',
-        'name' => 'name',
-    ]);
+    expect($parse->invoke($renderer, 'invalid-name'))->toEqual(new IconName('', 'invalid', 'name'));
 
     expect($parse->invoke($renderer, 'bad'))->toBeNull();
     expect($parse->invoke($renderer, '@bad'))->toBeNull();
@@ -389,6 +370,7 @@ it('covers remaining parser and helper branches', function () {
     $autoClasses = new ReflectionMethod($renderer, 'buildAutomaticClasses');
     $autoClasses->setAccessible(true);
     expect($autoClasses->invoke($renderer, null))->toBe([]);
+    expect($autoClasses->invoke($renderer, new IconName('custom', 'mdi', 'home')))->toBe(['iconify', 'iconify--custom', 'iconify--mdi']);
 
     $extract = new ReflectionMethod($renderer, 'extractCustomisations');
     $extract->setAccessible(true);

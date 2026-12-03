@@ -77,6 +77,8 @@ Detection: app code calls any of these.
   array, implements the `IconFinder` contract, or imports the `TIconData`, `TFoundIcons`, `TIconSetInfoSummary`,
   `TIconSetInfo`, `TIconInfoCollection` or `TIconResponse` PHPStan type.
 - `CacheRepository::getRemotePrefixList()` or `setRemotePrefixList()`, or `RemoteIconSetClient::icons()`.
+- `IconifySvgBuilder::build()`, or a subclass of `IconSvgRenderer` or `ComposerIconSetsSource` that overrides or calls
+  `parseIconName()`, `buildAutomaticClasses()`, `buildSvg()` or `installed()`.
 
 To find where a set lives, resolve `AbeTwoThree\LaravelIconifyApi\IconSets\Contracts\IconSetResolver` and call
 `resolve($prefix)`. The returned `IconSet` has `iconsFile` and `infoFile`. The `CacheRepository` icon and info
@@ -106,6 +108,12 @@ types are gone.
 `TRemotePrefixList` PHPStan type is gone from `CachesRemoteState`. `RemoteIconSetClient::icons()` returns an
 `AbeTwoThree\LaravelIconifyApi\Data\RemoteIconSetResponse` with `host` and `data` properties, where it returned an array
 with those keys.
+
+`IconifySvgBuilder::build()` returns an `AbeTwoThree\LaravelIconifyApi\Data\IconBuildResult` with `attributes`,
+`viewBox` and `body` properties, where it returned an array with those keys. `json_encode()` and `toArray()` give the
+old array. Subclasses of `IconSvgRenderer` receive an `IconName` (`provider`, `prefix`, `name`) from `parseIconName()`,
+`buildAutomaticClasses()` and `buildSvg()`. Subclasses of `ComposerIconSetsSource` receive an `InstalledIconSetPackage`
+(`package`, `path`, `prefix`) from `installed()`. These protected methods used arrays.
 
 ## 7. Smaller changes
 
