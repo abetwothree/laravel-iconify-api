@@ -55,6 +55,25 @@ it('serves a remote set from the icon api with the remote root fields', function
     expect(requestsTo('lucide.json'))->toBe(1);
 })->with(['/iconify/api/lucide.json', '/iconify/api/lucide/icons.json']);
 
+it('serves a cached icon at the root it was found under after the remote root changes', function () {
+    $this->get('/iconify/api/lucide.json?icons=package')->assertOk();
+    // A real second request gets a fresh scoped instance, which a second get() in one test does not.
+    app()->forgetScopedInstances();
+    $this->icons = fn () => Http::response([
+        'prefix' => 'lucide',
+        'width' => 32,
+        'height' => 32,
+        'icons' => ['star' => ['body' => '<path d="M1 1"/>']],
+    ]);
+
+    $this->get('/iconify/api/lucide.json?icons=package,star')
+        ->assertOk()
+        ->assertJsonPath('width', 32)
+        ->assertJsonPath('icons.package.width', 24)
+        ->assertJsonPath('icons.package.height', 24)
+        ->assertJsonMissingPath('icons.star.width');
+});
+
 it('fetches the root once per api request even when found icons are not cached', function () {
     config()->set('iconify-api.found_cache_ttl', 0);
 

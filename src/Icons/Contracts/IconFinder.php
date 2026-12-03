@@ -24,10 +24,10 @@ use AbeTwoThree\LaravelIconifyApi\IconSets\IconSetNotFoundException;
  *
  * @phpstan-type TIcon = array{
  *     body?:mixed,
- *     left?:int,
- *     top?:int,
- *     width?:int,
- *     height?:int,
+ *     left?:int|float,
+ *     top?:int|float,
+ *     width?:int|float,
+ *     height?:int|float,
  *     rotate?:int|float|string,
  *     hFlip?:bool,
  *     vFlip?:bool,

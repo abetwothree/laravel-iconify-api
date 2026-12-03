@@ -7,6 +7,24 @@ namespace AbeTwoThree\LaravelIconifyApi\Icons\Support;
 class IconifySvgBuilder
 {
     /**
+     * Reads a dimension as the builder does: a number as is, a numeric string as its number, else the default.
+     *
+     * Public so IconDataResponse compares a set's root dimensions the way this builder reads them.
+     */
+    public static function safeNumber(mixed $value, int|float $default = 0): int|float
+    {
+        if (is_int($value) || is_float($value)) {
+            return $value;
+        }
+
+        if (is_numeric($value)) {
+            return $value + 0;
+        }
+
+        return $default;
+    }
+
+    /**
      * Signature-compatible with upstream `iconToSVG(icon, customisations)`.
      *
      * @param  array<string, mixed>  $icon
@@ -84,10 +102,10 @@ class IconifySvgBuilder
     protected function normaliseIcon(array $icon): array
     {
         return [
-            'left' => $this->safeNumber($icon['left'] ?? 0, 0),
-            'top' => $this->safeNumber($icon['top'] ?? 0, 0),
-            'width' => $this->safeNumber($icon['width'] ?? 16, 16),
-            'height' => $this->safeNumber($icon['height'] ?? 16, 16),
+            'left' => self::safeNumber($icon['left'] ?? 0, 0),
+            'top' => self::safeNumber($icon['top'] ?? 0, 0),
+            'width' => self::safeNumber($icon['width'] ?? 16, 16),
+            'height' => self::safeNumber($icon['height'] ?? 16, 16),
             'rotate' => IconRotation::parse($icon['rotate'] ?? 0),
             'hFlip' => $this->toBool($icon['hFlip'] ?? false),
             'vFlip' => $this->toBool($icon['vFlip'] ?? false),
@@ -321,19 +339,6 @@ class IconifySvgBuilder
     protected function toBool(mixed $value): bool
     {
         return $value === true || $value === 'true' || $value === 1;
-    }
-
-    protected function safeNumber(mixed $value, int|float $default = 0): int|float
-    {
-        if (is_int($value) || is_float($value)) {
-            return $value;
-        }
-
-        if (is_numeric($value)) {
-            return $value + 0;
-        }
-
-        return $default;
     }
 
     protected function safeString(mixed $value, string $default = ''): string
