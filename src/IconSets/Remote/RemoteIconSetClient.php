@@ -75,7 +75,7 @@ class RemoteIconSetClient
         $current = null;
 
         foreach ($this->batches($path, $names) as $batch) {
-            $result = $this->fetch($path, $batch, $this->withAliases(...), true, $current);
+            $result = $this->fetch($path, $batch, fn (array $body): ?array => $this->withAliases($body, $prefix), true, $current);
 
             if ($result === null) {
                 return null;
@@ -322,13 +322,19 @@ class RemoteIconSetClient
     }
 
     /**
-     * Returns a valid icon set body with `aliases` filled in, or null when the body is not usable.
+     * Returns a valid body for the requested set with `aliases` filled in, or null when the body is not usable.
+     *
+     * A body naming another set would be cached, summary and all, under the requested prefix. Upstream may omit it.
      *
      * @param  TRemoteBody  $body
      * @return TRemoteSetWithAliases|null
      */
-    protected function withAliases(array $body): ?array
+    protected function withAliases(array $body, string $prefix): ?array
     {
+        if (array_key_exists('prefix', $body) && $body['prefix'] !== $prefix) {
+            return null;
+        }
+
         return $this->hasIconSetShape($body) ? [...$body, 'aliases' => $body['aliases'] ?? []] : null;
     }
 

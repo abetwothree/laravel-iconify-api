@@ -133,6 +133,19 @@ it('treats a body whose icons or aliases would crash the finder as a failed host
     'not_found is keyed' => [['icons' => [], 'aliases' => [], 'not_found' => ['a' => 'home']]],
 ]);
 
+it('treats a body that names another prefix as a failed host', function (mixed $prefix) {
+    Http::fake([
+        'one.test/*' => Http::response(['prefix' => $prefix, 'icons' => ['home' => ['body' => '<g/>']], 'aliases' => []]),
+        'two.test/*' => Http::response(['prefix' => 'lucide', 'icons' => [], 'aliases' => []]),
+    ]);
+
+    expect($this->client->icons('lucide', ['home'])['host'])->toBe('https://two.test');
+})->with([
+    'another set' => ['mdi'],
+    'null' => [null],
+    'an int' => [5],
+]);
+
 it('reads a response with no aliases key as empty aliases', function () {
     Http::fake(['one.test/*' => Http::response('{"prefix":"mdi","icons":{}}', 200)]);
 
