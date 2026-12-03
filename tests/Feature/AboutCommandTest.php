@@ -56,3 +56,29 @@ it('still shows the Iconify section while the package is disabled', function () 
 
     expect(iconifyAboutSection())->toHaveKeys(['version', 'cache_store', 'sources']);
 });
+
+it('shows the remote fallback as off by default', function () {
+    expect(iconifyAboutSection()['remote_fallback'])->toBe('off');
+});
+
+it('shows the remote fallback as off without a cache store', function () {
+    config()->set('iconify-api.remote_fallback.enabled', true);
+    config()->set('iconify-api.cache_store', '');
+
+    expect(iconifyAboutSection()['remote_fallback'])->toBe('off (no cache store)');
+});
+
+it('lists the remote fallback hosts when it is on', function () {
+    config()->set('iconify-api.remote_fallback.enabled', true);
+    config()->set('iconify-api.cache_store', 'array');
+
+    expect(iconifyAboutSection()['remote_fallback'])
+        ->toBe('on: https://api.iconify.design, https://api2.iconify.design');
+});
+
+it('reports a broken remote fallback config in php artisan about', function () {
+    config()->set('iconify-api.remote_fallback', ['enabled' => true, 'hosts' => []]);
+
+    expect(iconifyAboutSection()['remote_fallback'])
+        ->toBe('The iconify-api.remote_fallback.hosts config must be a non-empty list of http or https URLs.');
+});

@@ -68,6 +68,26 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Remote fallback
+    |--------------------------------------------------------------------------
+    | Off by default. When true, a set that no source holds is fetched from
+    | the first of `hosts` that answers, then cached and served like a local
+    | set. Only the set prefix and the icon names leave the app. It needs a
+    | cache store. `timeout` is the seconds each host gets to answer.
+    |
+    */
+
+    'remote_fallback' => [
+        'enabled' => env('ICONIFY_API_REMOTE_FALLBACK', false),
+        'hosts' => [
+            'https://api.iconify.design',
+            'https://api2.iconify.design',
+        ],
+        'timeout' => 2,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Reject unsafe icon bodies
     |--------------------------------------------------------------------------
     | When true, the package treats an icon whose body fails

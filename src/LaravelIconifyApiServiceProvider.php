@@ -21,6 +21,7 @@ use AbeTwoThree\LaravelIconifyApi\IconSets\Contracts\IconSetResolver as IconSetR
 use AbeTwoThree\LaravelIconifyApi\IconSets\Contracts\InstalledPackages as InstalledPackagesContract;
 use AbeTwoThree\LaravelIconifyApi\IconSets\IconSetResolver;
 use AbeTwoThree\LaravelIconifyApi\IconSets\IconSetSourceFactory;
+use AbeTwoThree\LaravelIconifyApi\IconSets\Remote\RemoteFallbackConfig;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Foundation\Console\AboutCommand;
 use Illuminate\Support\Facades\Blade;
@@ -174,6 +175,7 @@ class LaravelIconifyApiServiceProvider extends PackageServiceProvider
                 ->prettyVersion('abetwothree/laravel-iconify-api') ?? 'unknown',
             'Cache store' => LaravelIconifyApi::cacheStore(),
             'Sources' => $this->describeSources(),
+            'Remote fallback' => $this->describeRemoteFallback(),
         ]);
     }
 
@@ -202,12 +204,33 @@ class LaravelIconifyApiServiceProvider extends PackageServiceProvider
     }
 
     /**
+     * Says whether the remote fallback is on and which hosts it uses, or the config error.
+     */
+    protected function describeRemoteFallback(): string
+    {
+        try {
+            $fallback = $this->app->make(RemoteFallbackConfig::class);
+        } catch (InvalidArgumentException $exception) {
+            return $exception->getMessage();
+        }
+
+        if (! $fallback->enabled) {
+            return 'off';
+        }
+
+        return $fallback->active() ? 'on: '.implode(', ', $fallback->hosts) : 'off (no cache store)';
+    }
+
+    /**
      * Bind the package services, so they exist even while the package is disabled.
      */
     protected function registerServicesBindings(): void
     {
         $this->app->bind(InstalledPackagesContract::class, ComposerInstalledPackages::class);
         $this->app->scoped(IconSetResolverContract::class, IconSetResolver::class);
+
+        // Not shared: every resolve reads the current config.
+        $this->app->bind(RemoteFallbackConfig::class, fn (): RemoteFallbackConfig => RemoteFallbackConfig::fromConfig());
 
         // Iconify keeps its id counter for the lifetime of the page (packages/utils/src/svg/id.ts:23).
         // scoped() gives SvgIdReplacer one counter per request, so a long-lived Octane worker
