@@ -5,7 +5,6 @@ declare(strict_types=1);
 use AbeTwoThree\LaravelIconifyApi\Components\Icon;
 use AbeTwoThree\LaravelIconifyApi\LaravelIconifyApiServiceProvider;
 use Illuminate\Support\Facades\Blade;
-use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\View;
 use Illuminate\View\Component;
 
