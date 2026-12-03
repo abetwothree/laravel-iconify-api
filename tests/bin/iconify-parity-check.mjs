@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { spawnSync } from "node:child_process";
 import { getIconData } from "@iconify/utils/lib/icon-set/get-icon";
+import { getIcons } from "@iconify/utils/lib/icon-set/get-icons";
 import { iconToSVG } from "@iconify/utils/lib/svg/build";
 import { clearIDCache, replaceIDs } from "@iconify/utils/lib/svg/id";
 
@@ -23,6 +24,8 @@ const expectedCounts = {
     build: 8,
     ids: 6,
     iconData: 36,
+    // 36 iconData vectors minus the 12 whose set root has rotate, hFlip or vFlip.
+    remoteIconData: 24,
 };
 
 /** Read a fixture section, failing closed when it is missing or not a list. */
@@ -40,7 +43,7 @@ function section(name) {
 }
 
 const failures = [];
-const counts = { build: 0, ids: 0, iconData: 0 };
+const counts = { build: 0, ids: 0, iconData: 0, remoteIconData: 0 };
 let checks = 0;
 
 function normalizeAttributes(attributes) {
@@ -165,6 +168,40 @@ for (const vector of section("iconData")) {
             name: vector.name,
             expected,
             actual,
+        });
+    }
+
+    // Upstream getIcons() drops a root rotate, hFlip or vFlip: audit entry 21.
+    if (["rotate", "hFlip", "vFlip"].some((key) => key in vector.iconSet)) {
+        continue;
+    }
+
+    checks++;
+    counts.remoteIconData++;
+
+    // true as the third argument is how the Iconify API calls getIcons().
+    const rawRemote = callPhp({
+        mode: "remote-icon-data",
+        response: getIcons(vector.iconSet, [vector.name], true),
+        name: vector.name,
+        customisations: vector.customisations ?? {},
+    });
+
+    const actualRemote =
+        rawRemote === null
+            ? null
+            : {
+                  attributes: normalizeAttributes(rawRemote.attributes),
+                  viewBox: rawRemote.viewBox,
+                  body: rawRemote.body,
+              };
+
+    if (JSON.stringify(expected) !== JSON.stringify(actualRemote)) {
+        failures.push({
+            type: "remoteIconData",
+            name: vector.name,
+            expected,
+            actual: actualRemote,
         });
     }
 }
