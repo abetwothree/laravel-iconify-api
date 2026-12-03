@@ -7,10 +7,10 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Iconify API Domain
+    | API domain
     |--------------------------------------------------------------------------
-    | You may change the domain where Iconify API should be active.
-    | If the domain is empty, it will be active on your application's domain.
+    | The domain the API routes answer on. Null or an empty string answers on
+    | any host.
     |
     */
 
@@ -18,9 +18,10 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Iconify API Route
+    | API path
     |--------------------------------------------------------------------------
-    | Iconify API will be available under this URL path.
+    | The URL path the API routes start with, followed by `/api`. The default
+    | serves them under `/iconify/api`.
     |
     */
 
@@ -28,9 +29,9 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Iconify API middleware.
+    | API middleware
     |--------------------------------------------------------------------------
-    | Optional middleware to use on every API request.
+    | Middleware that runs on every API route.
     |
     */
 
@@ -40,19 +41,19 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Icon Set Sources
+    | Icon set sources
     |--------------------------------------------------------------------------
-    | Where icon sets are loaded from, tried in order: the first source that
-    | holds a prefix wins. The built-in sources are `npm-icon-sets`
+    | The package tries these sources in order and reads a set from the first
+    | one that holds its prefix. The built-in sources are `npm-icon-sets`
     | (`@iconify-json/*`), `npm-collection` (`@iconify/json`),
     | `composer-icon-sets` (packages of type `iconify-set`),
     | `composer-collection` (`iconify/json`) and `path` (a plain folder).
-    | A custom source is a class implementing
-    | `AbeTwoThree\LaravelIconifyApi\IconSets\Contracts\IconSetSource`; it receives its
-    | whole entry as the `$options` constructor argument.
+    | A custom source is a class that implements
+    | `AbeTwoThree\LaravelIconifyApi\IconSets\Contracts\IconSetSource`. The
+    | container passes its whole entry to the constructor as `$options`.
     |
-    | Upgrading from 1.x: a leftover `icons_location` still replaces the npm
-    | paths until 3.0, and raises a deprecation notice at boot.
+    | A leftover 1.x `icons_location` still replaces the npm paths until 3.0,
+    | and raises a deprecation notice at boot.
     |
     */
 
@@ -67,10 +68,11 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Reject Unsafe Icon Bodies
+    | Reject unsafe icon bodies
     |--------------------------------------------------------------------------
-    | When true, an icon whose body fails `IconBody::isSafe()` is reported as not
-    | found and logged. Each setting has its own cache keys, so no `cache:clear`.
+    | When true, the package treats an icon whose body fails
+    | `IconBody::isSafe()` as not found and logs a warning. Each setting has its
+    | own cache keys, so switching it needs no `cache:clear`.
     |
     */
 
@@ -78,19 +80,20 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Iconify Icon Providers
+    | Iconify providers
     |--------------------------------------------------------------------------
-    | By default, this package will use your Laravel application as the provider
-    | for all iconify icons you install with NPM. If you would like to use a
-    | different provider for a specific icon set, you can specify it here.
+    | `@iconify` makes this app the default provider of Iconify's components.
+    | Entries here add providers, keyed by provider name. An icon named
+    | `@{provider}:{prefix}:{name}` loads from that provider's `resources`.
+    | A provider keyed '' replaces this app as the default.
     |
     | @see https://iconify.design/docs/api/config.html#using-iconifyproviders
     | @see https://iconify.design/docs/api/providers.html#api-config
     */
 
     'custom_providers' => [
-        // Example:
-        // 'mdi' => [
+        // Example, for icons named `@public:{prefix}:{name}`:
+        // 'public' => [
         //     'resources' => [
         //         'https://api.iconify.design',
         //         'https://example.com',
@@ -101,7 +104,7 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Inline Icon Rendering
+    | Inline icon rendering
     |--------------------------------------------------------------------------
     | Render Iconify icons straight to SVG, without an HTTP request, through
     | the icon() helper, the namespaced AbeTwoThree\LaravelIconifyApi\icon()
@@ -110,9 +113,9 @@ return [
     | The helpers and the facade are always available. `iconify-api.enabled`
     | (`ICONIFY_API_ENABLED`) turns off the API routes, `@iconify` and
     | `<x-icon>`. `inline.enabled` and `inline.component` only control the
-    | Blade component. `defaults` apply to every one of them and support any
-    | SVG attribute (for example class, data-*, style) as well as any render
-    | option (width, height, rotate, flip, inline, color).
+    | Blade component. `defaults` apply to every one of them. They take any
+    | SVG attribute, such as class, data-* or style, and any render option:
+    | width, height, rotate, flip, inline or color.
     |
     */
 
@@ -121,7 +124,7 @@ return [
 
         'defaults' => [
             'class' => '',
-            // Any default SVG attribute or render option is supported.
+            // Takes any SVG attribute or render option.
             // 'data-source' => 'iconify-api',
             // 'style' => 'vertical-align: middle;',
             // 'width' => '1.5em',
@@ -136,10 +139,10 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Cache driver
+    | Cache store
     |--------------------------------------------------------------------------
-    | Cache driver to use for storing the icon set caches. Indices are used to speed up
-    | icon response. Defaults to your application's default cache driver.
+    | The cache store that holds icons and icon set metadata. Null uses the
+    | app's default store.
     |
     */
 
@@ -149,15 +152,14 @@ return [
     |--------------------------------------------------------------------------
     | Cache key prefix
     |--------------------------------------------------------------------------
-    | Iconify API prefixes all the cache keys created with this value. If for
-    | some reason you would like to change this prefix, you can do so here.
-    |
-    | The format of Iconify API cache keys is:
-    | {cache-prefix}:{icon-set-prefix}:{token}:icon:{shape-version}:{icon-name} for
-    | icons, and {cache-prefix}:{icon-set-prefix}:{token}:meta:{info|summary} for
-    | icon set metadata. The token is derived from the set's source and installed
-    | version, so an update never serves an old entry. While `reject_unsafe_bodies`
-    | is on, {shape-version} is `2s`.
+    | Every cache key the package writes starts with this value.
+    | For icons, keys look like
+    | {cache-prefix}:{icon-set-prefix}:{token}:icon:{shape-version}:{icon-name}
+    | and for icon set metadata keys look like
+    | {cache-prefix}:{icon-set-prefix}:{token}:meta:{info|summary}
+    | The token comes from the set's source and installed
+    | version, so an updated set never serves an old entry. While
+    | `reject_unsafe_bodies` is on, {shape-version} is `2s`.
     |
     */
 
@@ -165,17 +167,18 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Cached lifetimes
+    | Cache lifetimes
     |--------------------------------------------------------------------------
     | `found_cache_ttl` is how many seconds a found icon, icon set info and icon
-    | set summary stay cached. Cache keys follow the installed version of the set,
-    | so `npm update` or a move between sources never serves a stale entry and no
-    | `cache:clear` is needed. The TTL only lets entries of old versions age out.
-    | Set it to null to keep entries forever, or 0 to stop caching them.
+    | set summary stay cached. Cache keys follow the installed version of the
+    | set, so `npm update`, `composer update` or a move between sources never
+    | serves a stale entry and needs no `cache:clear`. The TTL lets entries of
+    | old versions age out. Set it to null to keep entries forever, or 0 to stop
+    | caching them.
     |
-    | `not_found_cache_ttl` is how many seconds a "this icon does not exist" result
-    | stays cached. A miss can be minted for any name a caller invents, so it is
-    | kept only briefly. Set this to 0 to stop caching misses entirely.
+    | `not_found_cache_ttl` is how many seconds a "this icon does not exist"
+    | result stays cached. Any name a caller invents produces a miss, so misses
+    | expire quickly. Set it to 0 to stop caching misses.
     |
     */
 
@@ -187,9 +190,8 @@ return [
     |--------------------------------------------------------------------------
     | Maximum icons per API request
     |--------------------------------------------------------------------------
-    | Upper bound on the number of names accepted in the `icons` query string of
-    | the icon set routes. Requests above it are rejected with a 400. Set this to
-    | 0 to remove the limit.
+    | The most names the icon set routes accept in one `icons` query string.
+    | The API answers 400 to a request over it. Set it to 0 for no limit.
     |
     */
 

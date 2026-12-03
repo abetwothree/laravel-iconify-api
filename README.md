@@ -252,6 +252,20 @@ The package always writes your own `style` last, so it overrides the `color` and
 
 Iconify's React, Vue and Svelte components take some props that only make sense in those frameworks: `icon`, `mode`, `ssr`, `onLoad`, `children`, `fallback`, `customise` and `_ref`. The package accepts and ignores them instead of writing them as attributes. It does not implement the other render modes, `mode="bg"` and `mode="mask"`, so icons always render as inline `<svg>`.
 
+### Missing icons and icon sets
+
+What happens depends on which part of the name is wrong:
+
+| Name | `icon()` and the facade | `<x-icon>` | `/iconify/api/{prefix}.json?icons=…` |
+| --- | --- | --- | --- |
+| An icon the installed set does not have, such as `heroicons:not-real` | Empty string | Renders nothing | `200`, with the name listed under `not_found` |
+| Not an icon name: blank, an empty prefix or name (`:clock`, `heroicons:`), too many colons, or one word with no colon or dash (`box`) | Empty string | Renders nothing | n/a |
+| A prefix that no source holds, such as `fa6-solid:house` | Throws `IconSetNotFoundException: Could not find the icons file for the set: fa6-solid` | Throws, so the page returns a `500` | `404` |
+
+The first two rows produce no exception and no log entry. The last row also covers a mistyped prefix (`heroicon:clock`), and a name without a colon, which is read as `prefix-name`: `heroicons-clock` renders the Heroicons clock, while `user-circle` looks for a set called `user` and throws. `/iconify/api/collection?prefix=…` returns a `404` for an uninstalled set too.
+
+To fix the last row, install the set, for example with `composer require iconify-set/{prefix}` or `npm install @iconify-json/{prefix}`. If your `sources` read from other folders, put the set where they look (see [Icon set sources](#icon-set-sources)). The failed lookup is not cached, so the icon renders on the next request.
+
 ### Naming and collision safety
 
 Composer loads every dependency's `files` before your app's own, so the package's global `icon()` exists first.
@@ -447,11 +461,85 @@ Cache keys follow the installed icon set. Each key carries a short token derived
 
 Found icons, icon set info and icon set summaries expire after 30 days (`2592000` seconds), which lets entries of old versions age out. Change that with `found_cache_ttl`, set it to `null` to keep them forever, or set it to `0` to skip caching them.
 
+A plain `cache:clear` empties only your default store. If `cache_store` names a different store, pass it, for example `php artisan cache:clear redis`.
+
 Misses expire after 300 seconds, since any name a caller invents produces one. Change that with `not_found_cache_ttl`, or set it to `0` to skip caching misses. The API routes also cap how many icons one request may ask for with `max_icons_per_request` (200 by default, `0` for no limit); anything over the cap gets a `400`.
 
 Cache keys look like `{cache_key_prefix}:{icon-set-prefix}:{token}:icon:{shape-version}:{icon-name}`, with `meta:info` or `meta:summary` in place of `icon:{shape-version}:{icon-name}` for icon set metadata. While `reject_unsafe_bodies` is on, `{shape-version}` is `2s` instead of `2`. The package replaces a name that a cache key cannot hold, one with a space or longer than 128 bytes, with its SHA-256 hash. No published icon set has such a name. Any key, icon or metadata, that would run past 250 bytes once the cache store adds its own prefix becomes `{cache_key_prefix}:h:{hash}`, which keeps it within memcached's limit and the `database` store's key column.
 
-## Missing features
+## Deploying to Production
+
+The package reads icon set files at runtime, not only while you build. A deploy that builds your assets and then drops `node_modules` leaves the server without your npm icon sets. Every page that renders `<x-icon>` or `icon()` then fails with `Could not find the icons file for the set: {prefix}`, and the API returns a `404` for that set.
+
+Pick one of the setups below.
+
+### Install icon sets with Composer
+
+Sets installed with `composer require iconify-set/{prefix}` live in your `require` and sit in `vendor/`, so `composer install --no-dev` puts them on the server with the rest of your PHP dependencies. Nothing else is needed. Keep them out of `require-dev`.
+
+To move from npm sets, require the same prefixes with Composer and uninstall the `@iconify-json/*` packages. The default `sources` already include `composer-icon-sets`, and the cache token follows the source, so no config change or `cache:clear` is needed.
+
+### Keep icon sets as runtime dependencies
+
+Install icon sets without `-D`, so they land in `dependencies`. Laravel keeps its build tools (`vite`, `laravel-vite-plugin`, `tailwindcss`) in `devDependencies`. Build, prune the dev dependencies, and deploy what is left:
+
+```bash
+npm ci
+npm run build
+npm prune --omit=dev
+```
+
+In a Docker multi-stage build, prune at the end of the assets stage and copy `node_modules` into the final image. Add `node_modules` to a `.dockerignore` next to the Dockerfile too. Otherwise `COPY . .` copies your machine's `node_modules` over the ones `npm ci` installed in the image, and platform-specific build tools can fail there.
+
+```dockerfile
+FROM node:26-alpine AS assets
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY . .
+RUN npm run build && npm prune --omit=dev
+
+FROM php:8.5-fpm-alpine
+WORKDIR /var/www/html
+# ...
+COPY --from=assets /app/public/build ./public/build
+COPY --from=assets /app/node_modules ./node_modules
+```
+
+To ship only the icon data, copy `/app/node_modules/@iconify-json` to `./node_modules/@iconify-json` instead.
+
+### Ship the icon JSON with your app
+
+Copy the folder of each set you use into a directory you commit:
+
+```text
+resources/icons/heroicons/
+resources/icons/mdi/
+```
+
+Then add a `path` source for it in `config/iconify-api.php` (see [Your own icon sets](#your-own-icon-sets)):
+
+```php
+'sources' => [
+    ['source' => 'path', 'path' => resource_path('icons')],
+    ['source' => 'npm-icon-sets', 'path' => base_path('node_modules')],
+    ['source' => 'npm-collection', 'path' => base_path('node_modules')],
+    ['source' => 'composer-icon-sets'],
+    ['source' => 'composer-collection'],
+],
+```
+
+Production then needs neither npm nor the set packages. In exchange, you refresh the copy by hand when a set updates. The `path` source's cache token follows the files' modification times, so the refreshed copy needs no `cache:clear` (see [Icon caching](#icon-caching)).
+
+The icon cache replaces none of these setups. An icon is cached only after its first request, so an icon nobody has requested yet, or any icon after a deploy that clears the cache, still reads its set file.
+
+The package caches no file paths, and the cache keys of npm and Composer sets follow the installed version, not the folder. A zero-downtime deploy into a new release folder needs no icon step.
+
+## Laravel Boost
+
+The package ships a [Laravel Boost](https://laravel.com/docs/boost) guideline and an agent skill, `rendering-iconify-icons`, so AI agents working in your app render icons through this package. Run `php artisan boost:install`, or `php artisan boost:update` if Boost is already set up, and select `abetwothree/laravel-iconify-api` when it asks which third-party guidelines and skills to add.
+
+## Missing Features
 
 The package started as an API for on-demand icons. These endpoints of the Node Iconify API are not built yet and are planned for later releases:
 
