@@ -34,6 +34,30 @@ if (! is_array($payload) || ! isset($payload['mode']) || ! is_string($payload['m
 
 $mode = $payload['mode'];
 
+/**
+ * Resolves a found icon and prints its built SVG as JSON, or null when there is nothing to render.
+ *
+ * @param  array<string, mixed>|null  $iconData  The finder's entry for the name.
+ * @param  array<string, mixed>  $customisations  Iconify customisations to build with.
+ */
+function renderFound(?array $iconData, string $name, array $customisations): never
+{
+    if ($iconData === null || ! empty($iconData['not_found'])) {
+        echo json_encode(null, JSON_THROW_ON_ERROR);
+        exit(0);
+    }
+
+    $icon = (new IconDataResolver)->resolve($iconData, $name, $iconData['defaults'] ?? []);
+
+    if ($icon === null) {
+        echo json_encode(null, JSON_THROW_ON_ERROR);
+        exit(0);
+    }
+
+    echo json_encode((new IconifySvgBuilder)->build($icon, $customisations), JSON_THROW_ON_ERROR);
+    exit(0);
+}
+
 if ($mode === 'build') {
     $builder = new IconifySvgBuilder;
     $icon = is_array($payload['icon'] ?? null) ? $payload['icon'] : [];
@@ -106,22 +130,7 @@ if ($mode === 'icon-data') {
 
     @unlink($tempFile);
 
-    $iconData = $found[$name] ?? null;
-
-    if ($iconData === null || ! empty($iconData['not_found'])) {
-        echo json_encode(null, JSON_THROW_ON_ERROR);
-        exit(0);
-    }
-
-    $icon = (new IconDataResolver)->resolve($iconData, $name, $iconData['defaults'] ?? []);
-
-    if ($icon === null) {
-        echo json_encode(null, JSON_THROW_ON_ERROR);
-        exit(0);
-    }
-
-    echo json_encode((new IconifySvgBuilder)->build($icon, $customisations), JSON_THROW_ON_ERROR);
-    exit(0);
+    renderFound($found[$name] ?? null, $name, $customisations);
 }
 
 if ($mode === 'remote-icon-data') {
@@ -156,22 +165,7 @@ if ($mode === 'remote-icon-data') {
     };
 
     $found = (new IconFinder($resolver))->findInData($prefix, $response, [$name]);
-    $iconData = $found[$name] ?? null;
-
-    if ($iconData === null || ! empty($iconData['not_found'])) {
-        echo json_encode(null, JSON_THROW_ON_ERROR);
-        exit(0);
-    }
-
-    $icon = (new IconDataResolver)->resolve($iconData, $name, $iconData['defaults'] ?? []);
-
-    if ($icon === null) {
-        echo json_encode(null, JSON_THROW_ON_ERROR);
-        exit(0);
-    }
-
-    echo json_encode((new IconifySvgBuilder)->build($icon, $customisations), JSON_THROW_ON_ERROR);
-    exit(0);
+    renderFound($found[$name] ?? null, $name, $customisations);
 }
 
 fwrite(STDERR, "Unsupported mode\n");

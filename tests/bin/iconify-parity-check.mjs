@@ -55,6 +55,17 @@ function normalizeAttributes(attributes) {
     return normalized;
 }
 
+/** Reduce a bridge result to the {attributes, viewBox, body} shape the oracle side produces. */
+function normalizeRaw(raw) {
+    return raw === null
+        ? null
+        : {
+              attributes: normalizeAttributes(raw.attributes),
+              viewBox: raw.viewBox,
+              body: raw.body,
+          };
+}
+
 function callPhp(payload) {
     const result = spawnSync("php", ["tests/bin/iconify-parity-bridge.php"], {
         input: JSON.stringify(payload),
@@ -153,14 +164,7 @@ for (const vector of section("iconData")) {
         customisations: vector.customisations ?? {},
     });
 
-    const actual =
-        raw === null
-            ? null
-            : {
-                  attributes: normalizeAttributes(raw.attributes),
-                  viewBox: raw.viewBox,
-                  body: raw.body,
-              };
+    const actual = normalizeRaw(raw);
 
     if (JSON.stringify(expected) !== JSON.stringify(actual)) {
         failures.push({
@@ -187,14 +191,7 @@ for (const vector of section("iconData")) {
         customisations: vector.customisations ?? {},
     });
 
-    const actualRemote =
-        rawRemote === null
-            ? null
-            : {
-                  attributes: normalizeAttributes(rawRemote.attributes),
-                  viewBox: rawRemote.viewBox,
-                  body: rawRemote.body,
-              };
+    const actualRemote = normalizeRaw(rawRemote);
 
     if (JSON.stringify(expected) !== JSON.stringify(actualRemote)) {
         failures.push({
@@ -233,4 +230,8 @@ if (shortfalls.length > 0) {
     process.exit(1);
 }
 
-console.log(`Iconify parity check passed (${checks} vectors)`);
+const breakdown = Object.entries(counts)
+    .map(([name, count]) => `${name} ${count}`)
+    .join(", ");
+
+console.log(`Iconify parity check passed (${checks} vectors: ${breakdown})`);
