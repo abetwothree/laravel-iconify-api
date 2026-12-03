@@ -6,6 +6,7 @@ use AbeTwoThree\LaravelIconifyApi\Cache\CacheRepository;
 use AbeTwoThree\LaravelIconifyApi\Data\CachedIcons;
 use AbeTwoThree\LaravelIconifyApi\Data\FoundIcons;
 use AbeTwoThree\LaravelIconifyApi\Data\IconEntry;
+use AbeTwoThree\LaravelIconifyApi\Data\IconSetInfo;
 use AbeTwoThree\LaravelIconifyApi\Data\IconSetSummary;
 use AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconFinder as IconFinderContract;
 use AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconSetInfoFinder as IconSetInfoFinderContract;
@@ -62,21 +63,21 @@ it('covers icon set info finder cached hit and miss branches', function () {
     $repo = Mockery::mock(CacheRepository::class);
     $finder = Mockery::mock(IconSetInfoFinder::class);
 
-    $repo->shouldReceive('getIconSetInfo')->with(Mockery::type(IconSet::class))->once()->andReturn(['prefix' => 'mdi']);
+    $repo->shouldReceive('getIconSetInfo')->with(Mockery::type(IconSet::class))->once()->andReturn(new IconSetInfo('mdi', []));
     $finder->shouldNotReceive('find');
 
     $cached = new IconSetInfoFinderCached($finder, $repo, fixedResolver(fakeIconSet()));
-    expect($cached->find('mdi'))->toBe(['prefix' => 'mdi']);
+    expect($cached->find('mdi'))->toEqual(new IconSetInfo('mdi', []));
 
     $repo2 = Mockery::mock(CacheRepository::class);
     $finder2 = Mockery::mock(IconSetInfoFinder::class);
 
     $repo2->shouldReceive('getIconSetInfo')->with(Mockery::type(IconSet::class))->once()->andReturn(null);
-    $finder2->shouldReceive('find')->with('mdi')->once()->andReturn(['prefix' => 'mdi']);
-    $repo2->shouldReceive('setIconSetInfo')->with(Mockery::type(IconSet::class), ['prefix' => 'mdi'])->once();
+    $finder2->shouldReceive('find')->with('mdi')->once()->andReturn(new IconSetInfo('mdi', []));
+    $repo2->shouldReceive('setIconSetInfo')->with(Mockery::type(IconSet::class), Mockery::on(fn (IconSetInfo $info) => $info->prefix === 'mdi'))->once();
 
     $cached2 = new IconSetInfoFinderCached($finder2, $repo2, fixedResolver(fakeIconSet()));
-    expect($cached2->find('mdi'))->toBe(['prefix' => 'mdi']);
+    expect($cached2->find('mdi'))->toEqual(new IconSetInfo('mdi', []));
 });
 
 it('covers icon set info summary finder cached hit and miss branches', function () {
@@ -124,7 +125,7 @@ it('resolves the set before it reads the cache', function (string $contract, arr
     $repository = new CacheRepository;
     $ghost = fakeIconSet((string) $arguments[0]);
     $repository->setIcon($ghost, 'x', iconEntry('x'));
-    $repository->setIconSetInfo($ghost, ['prefix' => 'ghost']);
+    $repository->setIconSetInfo($ghost, new IconSetInfo('ghost', []));
     $repository->setIconSetInfoSummary($ghost, new IconSetSummary('ghost'));
 
     expect(fn () => app($contract)->find(...$arguments))->toThrow(IconSetNotFoundException::class);

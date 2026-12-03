@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use AbeTwoThree\LaravelIconifyApi\Cache\CacheRepository;
 use AbeTwoThree\LaravelIconifyApi\Data\CachedIcons;
+use AbeTwoThree\LaravelIconifyApi\Data\IconSetInfo;
 use AbeTwoThree\LaravelIconifyApi\Data\IconSetSummary;
 use AbeTwoThree\LaravelIconifyApi\Icons\IconFinder;
 use AbeTwoThree\LaravelIconifyApi\Icons\IconFinderCached;
@@ -24,8 +25,8 @@ it('covers cache repository traits getters and setters', function () {
 
     $set = fakeIconSet();
 
-    $repo->setIconSetInfo($set, $iconSetInfo);
-    expect($repo->getIconSetInfo($set))->toBe($iconSetInfo);
+    $repo->setIconSetInfo($set, new IconSetInfo('mdi', $iconSetInfo));
+    expect($repo->getIconSetInfo($set)?->toArray())->toBe($iconSetInfo);
 
     Cache::store('array')->put('iconify-icons:mdi:'.$set->cacheToken().':meta:info', 'not-array');
     expect($repo->getIconSetInfo($set))->toBeNull();
@@ -254,7 +255,7 @@ it('hashes icon set metadata keys the store prefix would push past the cache key
     $repo = new CacheRepository;
     $prefix = str_repeat('x', 150);
     $set = fakeIconSet($prefix);
-    $repo->setIconSetInfo($set, ['name' => 'Hand-authored']);
+    $repo->setIconSetInfo($set, new IconSetInfo('hand', ['name' => 'Hand-authored']));
     $repo->setIconSetInfoSummary($set, new IconSetSummary('hand', provider: 'authored'));
     $written = 'iconify-icons:'.$prefix.':'.$set->cacheToken().':meta:';
 
@@ -263,7 +264,7 @@ it('hashes icon set metadata keys the store prefix would push past the cache key
         'iconify-icons:h:'.hash('sha256', $written.'info'),
         'iconify-icons:h:'.hash('sha256', $written.'summary'),
     ])
-        ->and($repo->getIconSetInfo($set))->toBe(['name' => 'Hand-authored'])
+        ->and($repo->getIconSetInfo($set)?->toArray())->toBe(['name' => 'Hand-authored', 'prefix' => 'hand'])
         ->and($repo->getIconSetInfoSummary($set))->toEqual(new IconSetSummary('hand', provider: 'authored'));
 
     foreach (cachedKeys('prefixed') as $key) {
@@ -372,7 +373,7 @@ it('expires found entries after found_cache_ttl', function () {
     $set = fakeIconSet();
 
     $repo->setIcon($set, 'home', iconEntry('home'));
-    $repo->setIconSetInfo($set, ['prefix' => 'mdi']);
+    $repo->setIconSetInfo($set, new IconSetInfo('mdi', []));
     $repo->setIconSetInfoSummary($set, new IconSetSummary('mdi'));
 
     expect($repo->getIcons($set, ['home'])->found->get('home'))->not->toBeNull()
@@ -405,7 +406,7 @@ it('does not store found entries when found_cache_ttl is zero', function () {
     $set = fakeIconSet();
 
     $repo->setIcon($set, 'home', iconEntry('home'));
-    $repo->setIconSetInfo($set, ['prefix' => 'mdi']);
+    $repo->setIconSetInfo($set, new IconSetInfo('mdi', []));
     $repo->setIconSetInfoSummary($set, new IconSetSummary('mdi'));
 
     expect(cachedKeys())->toBe([]);
@@ -423,11 +424,11 @@ it('reads every entry back when the app forbids cached objects', function () {
 
     try {
         $repo->setIcon($set, 'home', iconEntry('home'));
-        $repo->setIconSetInfo($set, ['prefix' => 'mdi', 'name' => 'Material']);
+        $repo->setIconSetInfo($set, new IconSetInfo('mdi', ['name' => 'Material']));
         $repo->setIconSetInfoSummary($set, new IconSetSummary('mdi', lastModified: 1));
 
         expect($repo->getIcons($set, ['home'])->found->toArray())->toBe(['home' => iconEntry('home')->toArray()])
-            ->and($repo->getIconSetInfo($set))->toBe(['prefix' => 'mdi', 'name' => 'Material'])
+            ->and($repo->getIconSetInfo($set)?->toArray())->toBe(['name' => 'Material', 'prefix' => 'mdi'])
             ->and($repo->getIconSetInfoSummary($set)?->toArray())->toBe(['prefix' => 'mdi', 'lastModified' => 1]);
     } finally {
         Cache::store('file')->clear();
@@ -568,4 +569,33 @@ it('reads a malformed cached summary as a miss', function (mixed $stored) {
 })->with([
     'no prefix' => [['width' => 24]],
     'wrong typed width' => [['prefix' => 'mdi', 'width' => [24]]],
+]);
+
+it('reads an info written in today\'s array shape and writes the same array back', function () {
+    config()->set('iconify-api.cache_store', 'array');
+    $set = fakeIconSet();
+    $stored = ['name' => 'Material', 'prefix' => 'mdi', 'displayHeight' => 18, 'samples' => ['home']];
+    $repository = app(CacheRepository::class);
+    $key = (fn () => $this->iconSetInfoKey($set))->call($repository);
+
+    Cache::store('array')->put($key, $stored);
+    $info = $repository->getIconSetInfo($set);
+    $repository->setIconSetInfo($set, $info ?? throw new LogicException('Info not read.'));
+
+    expect(Cache::store('array')->get($key))->toBe($stored);
+});
+
+it('reads a malformed cached info as a miss', function (mixed $stored) {
+    config()->set('iconify-api.cache_store', 'array');
+    $set = fakeIconSet();
+    $repository = app(CacheRepository::class);
+    $key = (fn () => $this->iconSetInfoKey($set))->call($repository);
+
+    Cache::store('array')->put($key, $stored);
+
+    expect($repository->getIconSetInfo($set))->toBeNull();
+})->with([
+    'no prefix' => [['name' => 'Material']],
+    'prefix not a string' => [['prefix' => 5]],
+    'not an array' => ['not-array'],
 ]);

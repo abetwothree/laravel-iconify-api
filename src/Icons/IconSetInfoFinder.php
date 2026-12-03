@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace AbeTwoThree\LaravelIconifyApi\Icons;
 
+use AbeTwoThree\LaravelIconifyApi\Data\IconSetInfo;
 use AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconSetInfoFinder as IconSetInfoFinderContract;
 use AbeTwoThree\LaravelIconifyApi\IconSets\Contracts\IconSetResolver as IconSetResolverContract;
 use AbeTwoThree\LaravelIconifyApi\IconSets\IconSet;
@@ -11,9 +12,6 @@ use AbeTwoThree\LaravelIconifyApi\IconSets\IconSetLayout;
 use pcrov\JsonReader\Exception as JsonReaderException;
 use pcrov\JsonReader\JsonReader;
 
-/**
- * @phpstan-import-type TIconSetInfo from IconSetInfoFinderContract
- */
 class IconSetInfoFinder implements IconSetInfoFinderContract
 {
     /**
@@ -24,16 +22,12 @@ class IconSetInfoFinder implements IconSetInfoFinderContract
     ) {}
 
     /** {@inheritDoc} */
-    public function find(string $prefix): array
+    public function find(string $prefix): IconSetInfo
     {
         $info = $this->readInfo($this->resolver->resolve($prefix));
+        $named = $info['prefix'] ?? null;
 
-        if (! is_string($info['prefix'] ?? null)) {
-            $info['prefix'] = $prefix;
-        }
-
-        /** @var TIconSetInfo $info */
-        return $info;
+        return new IconSetInfo(is_string($named) ? $named : $prefix, $info);
     }
 
     /**
