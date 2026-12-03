@@ -449,3 +449,22 @@ it('reads a name too long for a url as not found without sending it', function (
         ->and($icons[$long]['not_found'])->toBe([$long])
         ->and(collect(Http::recorded())->every(fn (array $pair) => strlen($pair[0]->url()) <= RemoteIconSetClient::MAX_URL_BYTES))->toBeTrue();
 });
+
+it('does not repeat a slow failed list refresh when the outage window is shorter than the refresh', function () {
+    config()->set('iconify-api.not_found_cache_ttl', 1);
+    $notFound = IconSetNotFoundException::forPrefix('lucide');
+    remoteIconSets()->find('lucide', ['package'], $notFound);
+
+    $this->travel(RemoteIconSets::PREFIX_LIST_LIFETIME + 1)->seconds();
+    $this->collections = function () {
+        $this->travel(5)->seconds();
+
+        return Http::response('', 503);
+    };
+    remoteIconSets()->find('lucide', ['pkg'], $notFound);
+    expect(requestsTo('/collections'))->toBe(2);
+
+    remoteIconSets()->find('lucide', ['orphan'], $notFound);
+
+    expect(requestsTo('/collections'))->toBe(2);
+});

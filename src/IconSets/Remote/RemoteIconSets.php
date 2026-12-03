@@ -194,13 +194,14 @@ class RemoteIconSets
                 return [];
             }
 
-            $retryAt = $now + $this->cache->remoteOutageSeconds();
+            // Read after the failed request: a slow failure must not push the retry time into the past.
+            $retryAt = now()->getTimestamp() + $this->cache->remoteOutageSeconds();
             $this->cache->setRemotePrefixList($hostsToken, $list['prefixes'], $retryAt);
 
             return $list['prefixes'];
         }
 
-        $this->cache->setRemotePrefixList($hostsToken, $prefixes, $now + self::PREFIX_LIST_LIFETIME);
+        $this->cache->setRemotePrefixList($hostsToken, $prefixes, now()->getTimestamp() + self::PREFIX_LIST_LIFETIME);
 
         return $prefixes;
     }
