@@ -260,11 +260,11 @@ What happens depends on which part of the name is wrong:
 | --- | --- | --- | --- |
 | An icon the installed set does not have, such as `heroicons:not-real` | Empty string | Renders nothing | `200`, with the name listed under `not_found` |
 | Not an icon name: blank, an empty prefix or name (`:clock`, `heroicons:`), too many colons, or one word with no colon or dash (`box`) | Empty string | Renders nothing | n/a |
-| A prefix with no icon set installed, such as `fa6-solid:house` | Throws `Exception: Could not find the icons file for the set: fa6-solid` | Throws, so the page returns a `500` | `500` |
+| A prefix that no source holds, such as `fa6-solid:house` | Throws `IconSetNotFoundException: Could not find the icons file for the set: fa6-solid` | Throws, so the page returns a `500` | `404` |
 
-The first two rows produce no exception and no log entry. The last row also covers a mistyped prefix (`heroicon:clock`), and a name without a colon, which is read as `prefix-name`: `heroicons-clock` renders the Heroicons clock, while `user-circle` looks for a set called `user` and throws. `/iconify/api/collection?prefix=…` returns a `500` for an uninstalled set too.
+The first two rows produce no exception and no log entry. The last row also covers a mistyped prefix (`heroicon:clock`), and a name without a colon, which is read as `prefix-name`: `heroicons-clock` renders the Heroicons clock, while `user-circle` looks for a set called `user` and throws. `/iconify/api/collection?prefix=…` returns a `404` for an uninstalled set too.
 
-To fix the last row, install the set with `npm install @iconify-json/{prefix}`. If `icons_location` points somewhere other than `node_modules`, also copy the new set's folder there (see [Ship the icon JSON with your app](#ship-the-icon-json-with-your-app)). The failed lookup is not cached, so the icon renders on the next request.
+To fix the last row, install the set, for example with `composer require iconify-set/{prefix}` or `npm install @iconify-json/{prefix}`. If your `sources` read from other folders, put the set where they look (see [Icon set sources](#icon-set-sources)). The failed lookup is not cached, so the icon renders on the next request.
 
 ### Naming and collision safety
 
@@ -469,9 +469,15 @@ Cache keys look like `{cache_key_prefix}:{icon-set-prefix}:{token}:icon:{shape-v
 
 ## Deploying to Production
 
-The package reads icon set files at runtime, not only while you build. `icons_location` defaults to `node_modules`, so a deploy that builds your assets and then drops `node_modules` leaves the server without them. Every page that renders `<x-icon>` or `icon()` then fails with `Could not find the icons file for the set: {prefix}`, and the API returns a `500` for that set.
+The package reads icon set files at runtime, not only while you build. A deploy that builds your assets and then drops `node_modules` leaves the server without your npm icon sets. Every page that renders `<x-icon>` or `icon()` then fails with `Could not find the icons file for the set: {prefix}`, and the API returns a `404` for that set.
 
-Pick one of the two setups below.
+Pick one of the setups below.
+
+### Install icon sets with Composer
+
+Sets installed with `composer require iconify-set/{prefix}` live in your `require` and sit in `vendor/`, so `composer install --no-dev` puts them on the server with the rest of your PHP dependencies. Nothing else is needed. Keep them out of `require-dev`.
+
+To move from npm sets, require the same prefixes with Composer and uninstall the `@iconify-json/*` packages. The default `sources` already include `composer-icon-sets`, and the cache token follows the source, so no config change or `cache:clear` is needed.
 
 ### Keep icon sets as runtime dependencies
 
@@ -504,24 +510,30 @@ To ship only the icon data, copy `/app/node_modules/@iconify-json` to `./node_mo
 
 ### Ship the icon JSON with your app
 
-Copy the folder of each set you use into a directory you commit, keeping the `@iconify-json/{prefix}` layout:
+Copy the folder of each set you use into a directory you commit:
 
 ```text
-resources/iconify/@iconify-json/heroicons/
-resources/iconify/@iconify-json/mdi/
+resources/icons/heroicons/
+resources/icons/mdi/
 ```
 
-Then point `icons_location` at it in `config/iconify-api.php`:
+Then add a `path` source for it in `config/iconify-api.php` (see [Your own icon sets](#your-own-icon-sets)):
 
 ```php
-'icons_location' => resource_path('iconify'),
+'sources' => [
+    ['source' => 'path', 'path' => resource_path('icons')],
+    ['source' => 'npm-icon-sets', 'path' => base_path('node_modules')],
+    ['source' => 'npm-collection', 'path' => base_path('node_modules')],
+    ['source' => 'composer-icon-sets'],
+    ['source' => 'composer-collection'],
+],
 ```
 
-Production then needs no npm at all. In exchange, you refresh the copy by hand when a set updates, and clear the icon cache afterwards (see [Icon Caching](#icon-caching)).
+Production then needs neither npm nor the set packages. In exchange, you refresh the copy by hand when a set updates. The `path` source's cache token follows the files' modification times, so the refreshed copy needs no `cache:clear` (see [Icon caching](#icon-caching)).
 
-The icon cache replaces neither setup. An icon is cached only after its first request, so an icon nobody has requested yet, or any icon after a deploy that clears the cache, still reads its set file.
+The icon cache replaces none of these setups. An icon is cached only after its first request, so an icon nobody has requested yet, or any icon after a deploy that clears the cache, still reads its set file.
 
-The package also caches the absolute path of each set file, with no expiry. If your cache survives deploys, clear the icon cache whenever that path changes: after you switch `icons_location`, and on every deploy that moves the app into a new directory, as zero-downtime deploys do. Otherwise icons that are not cached yet read the old path, and fail once those files are gone. A deploy that starts with an empty cache needs nothing extra.
+The package caches no file paths, and the cache keys of npm and Composer sets follow the installed version, not the folder. A zero-downtime deploy into a new release folder needs no icon step.
 
 ## Laravel Boost
 
