@@ -34,6 +34,7 @@ it('moves to the next host on a failure', function (Closure $first) {
     'redirect' => fn () => fn () => Http::response('', 302, ['Location' => 'https://elsewhere.test/mdi.json']),
     'html page' => fn () => fn () => Http::response('<html>portal</html>', 200),
     'wrong shape' => fn () => fn () => Http::response(['icons' => 'x'], 200),
+    'not_found not an array' => fn () => fn () => Http::response(['icons' => [], 'aliases' => [], 'not_found' => 'x'], 200),
     'aliases not an array' => fn () => fn () => Http::response(['icons' => [], 'aliases' => 'x'], 200),
     'too large' => fn () => fn () => Http::response(str_repeat(' ', RemoteIconSetClient::MAX_RESPONSE_BYTES + 1).'{}', 200),
 ]);
@@ -97,4 +98,55 @@ it('asks for the root only when no names are given', function () {
     $this->client->icons('mdi', []);
 
     Http::assertSent(fn (Request $r) => $r->url() === 'https://one.test/mdi.json?icons=');
+});
+
+it('moves to the next host when the collections endpoint fails', function (Closure $first) {
+    Http::fake(['one.test/*' => $first(), 'two.test/collections' => Http::response(['mdi' => []])]);
+
+    expect($this->client->prefixes())->toBe(['mdi']);
+})->with([
+    'http 404' => fn () => fn () => Http::response('', 404),
+    'body 404' => fn () => fn () => Http::response('404', 200),
+    'server error' => fn () => fn () => Http::response('', 500),
+    'json list' => fn () => fn () => Http::response(['mdi'], 200),
+    'error object' => fn () => fn () => Http::response(['error' => 'nope'], 200),
+    'html page' => fn () => fn () => Http::response('<html></html>', 200),
+]);
+
+it('throws when every host answers 404 for the collections endpoint', function () {
+    Http::fake(['*' => Http::response('', 404)]);
+
+    expect(fn () => $this->client->prefixes())->toThrow(RemoteHostsUnavailableException::class, 'HTTP 404 from https://two.test');
+});
+
+it('keeps numeric icon and alias names when merging batches', function () {
+    Http::fake(['one.test/*' => function (Request $r) {
+        $first = str_starts_with($r['icons'], 'icon-name-1,');
+
+        return Http::response($first
+            ? ['icons' => ['0' => ['body' => 'a'], '5' => ['body' => 'b'], 'home' => ['body' => 'c']], 'aliases' => ['3' => ['parent' => '0']]]
+            : ['icons' => ['7' => ['body' => 'd']], 'aliases' => ['9' => ['parent' => '7']]]);
+    }]);
+    $names = array_map(fn ($i) => 'icon-name-'.$i, range(1, 80));
+
+    $data = $this->client->icons('mdi', $names)['data'];
+
+    expect(array_keys($data['icons']))->toBe([0, 5, 'home', 7])
+        ->and(array_keys($data['aliases']))->toBe([3, 9]);
+});
+
+it('starts later batches at the host that answered the previous one', function () {
+    Http::fake([
+        'one.test/*' => Http::response('', 500),
+        'two.test/*' => Http::response(['icons' => [], 'aliases' => []]),
+    ]);
+    $names = array_map(fn ($i) => 'icon-name-'.$i, range(1, 80));
+
+    $result = $this->client->icons('mdi', $names);
+
+    $hosts = collect(Http::recorded())->map(fn (array $pair) => $pair[0]->toPsrRequest()->getUri()->getHost());
+    expect($result['host'])->toBe('https://two.test')
+        ->and($hosts->first())->toBe('one.test')
+        ->and($hosts->filter(fn (string $h) => $h === 'one.test')->count())->toBe(1)
+        ->and($hosts->count())->toBeGreaterThan(2);
 });

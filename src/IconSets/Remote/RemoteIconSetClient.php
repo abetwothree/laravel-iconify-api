@@ -41,12 +41,16 @@ class RemoteIconSetClient
      */
     public function prefixes(): array
     {
-        $result = $this->fetch('/collections', null, null);
-        $body = $result === null ? [] : $result[1];
-
+        $result = $this->fetch(
+            '/collections',
+            null,
+            fn (array $body): bool => array_all($body, fn (mixed $value): bool => is_array($value)),
+            false,
+            null,
+        );
         $prefixes = [];
 
-        foreach (array_keys($body) as $key) {
+        foreach (array_keys($result[1] ?? []) as $key) {
             $prefix = (string) $key;
 
             if (IconSetResolver::isSafePrefix($prefix)) {
@@ -60,7 +64,7 @@ class RemoteIconSetClient
     /**
      * Fetches the named icons of a set, batching names so every URL stays short, or null when the set does not exist.
      *
-     * Task 4's cache-first layer calls this; the host that answered is returned so it can be recorded.
+     * The returned host is the one that answered the first batch, for callers that record where icons came from.
      *
      * @param  list<string>  $names
      * @return array{host: string, data: TIconSetData}|null
@@ -72,15 +76,17 @@ class RemoteIconSetClient
         $path = '/'.rawurlencode($prefix).'.json';
         $merged = null;
         $answeredBy = '';
+        $current = null;
 
         foreach ($this->batches($path, $names) as $batch) {
-            $result = $this->fetch($path, $batch, $this->hasIconSetShape(...));
+            $result = $this->fetch($path, $batch, $this->hasIconSetShape(...), true, $current);
 
             if ($result === null) {
                 return null;
             }
 
             [$host, $body] = $result;
+            $current = $host;
 
             if (! $this->hasIconSetShape($body)) {
                 return null;
@@ -95,8 +101,8 @@ class RemoteIconSetClient
                 continue;
             }
 
-            $merged['icons'] = [...$merged['icons'], ...$body['icons']];
-            $merged['aliases'] = [...$merged['aliases'], ...$body['aliases']];
+            $merged['icons'] = array_replace($merged['icons'], $body['icons']);
+            $merged['aliases'] = array_replace($merged['aliases'], $body['aliases']);
 
             if (isset($body['not_found'])) {
                 $merged['not_found'] = [...($merged['not_found'] ?? []), ...$body['not_found']];
@@ -162,16 +168,23 @@ class RemoteIconSetClient
      *
      * @param  list<string>|null  $names  The `icons` query, or null for a path with no query.
      * @param  (Closure(TRemoteBody): bool)|null  $accepts  Whether a decoded body has the shape the caller needs.
+     * @param  bool  $missingIsAnswer  Whether a 404 means the thing does not exist, rather than a failed host.
+     * @param  string|null  $startHost  A host to try first, as returned by an earlier call; the rest keep their order.
      * @return array{0: string, 1: TRemoteBody}|null The answering host and its decoded body.
      *
      * @throws RemoteHostsUnavailableException When every host fails.
      */
-    protected function fetch(string $path, ?array $names, ?Closure $accepts): ?array
+    protected function fetch(string $path, ?array $names, ?Closure $accepts, bool $missingIsAnswer, ?string $startHost): ?array
     {
         $lastError = 'no hosts configured';
 
-        foreach ($this->config->hosts as $host) {
-            $base = rtrim($host, '/');
+        $bases = array_map(fn (string $host): string => rtrim($host, '/'), $this->config->hosts);
+
+        if ($startHost !== null && in_array($startHost, $bases, true)) {
+            $bases = [$startHost, ...array_filter($bases, fn (string $base): bool => $base !== $startHost)];
+        }
+
+        foreach ($bases as $base) {
             $url = $base.$path.($names === null ? '' : '?'.$this->query($names));
 
             try {
@@ -184,7 +197,7 @@ class RemoteIconSetClient
 
             $body = $this->decode($response);
 
-            if ($body === 404) {
+            if ($body === 404 && $missingIsAnswer) {
                 return null;
             }
 
@@ -223,7 +236,7 @@ class RemoteIconSetClient
     }
 
     /**
-     * Whether the body has array `icons` and, when present, array `aliases`.
+     * Whether the body has array `icons` and, when present, array `aliases` and `not_found`.
      *
      * Contents stay unvalidated, as for a local set; every consumer narrows what it reads.
      *
@@ -234,7 +247,8 @@ class RemoteIconSetClient
     protected function hasIconSetShape(array $body): bool
     {
         return isset($body['icons']) && is_array($body['icons'])
-            && (! array_key_exists('aliases', $body) || is_array($body['aliases']));
+            && (! array_key_exists('aliases', $body) || is_array($body['aliases']))
+            && (! array_key_exists('not_found', $body) || is_array($body['not_found']));
     }
 
     /**
