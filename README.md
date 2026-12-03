@@ -460,7 +460,7 @@ Installing the set is still the better fix: `composer require iconify-set/{prefi
 
 #### Which sets go remote
 
-Only a prefix that no source holds, and that a host lists at `{host}/collections`. A made-up prefix sends no icon request, at most the `/collections` request that refreshes the prefix list once a day, and fails as it does without the fallback. An icon missing from an installed set never goes remote. `/iconify/api/collections`, `/iconify/api/collection` and `LaravelIconifyApi::prefixes()` stay local and never list remote sets.
+Only a prefix that no source holds, and that a host lists at `{host}/collections`. A made-up prefix sends no icon request and fails as it does without the fallback. The only request it can cause is the `/collections` request that refreshes the prefix list: once a day, or every `not_found_cache_ttl` seconds (60 when that is `0`) while that request keeps failing. An icon missing from an installed set never goes remote. `/iconify/api/collections`, `/iconify/api/collection` and `LaravelIconifyApi::prefixes()` stay local and never list remote sets.
 
 #### What leaves your server
 
@@ -477,6 +477,7 @@ The fallback needs a cache. With `cache_store` set to `''` it stays off, and `ph
 #### Outages
 
 - A host counts as failed on a connection error, a timeout, any other HTTP client error, a status other than 200, a redirect, or a 200 body that is oversized, not JSON or malformed. The package then tries the next host.
+- A 404 for a set's icons is not a failure. It means the host does not have that set, so the package tries no other host and the set fails as it does without the fallback.
 - Cached remote icons keep serving.
 - When every host fails, the package stops sending requests for `not_found_cache_ttl` seconds, or 60 when that is `0`.
 - A failed refresh of the prefix list keeps the last good list.
