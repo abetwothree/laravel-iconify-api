@@ -20,7 +20,7 @@ use JsonSerializable;
  *     not_found?: list<string>,
  * }
  *
- * @implements Arrayable<string, mixed>
+ * @implements Arrayable<string, TIcons|TAliases|TIconDefaults|list<string>>
  */
 final readonly class IconEntry implements Arrayable, JsonSerializable
 {
