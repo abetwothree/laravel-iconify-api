@@ -89,7 +89,7 @@ it('fetches a listed set and caches its icons and summary', function () {
     $set = RemoteFallbackConfig::fromConfig()->iconSet('lucide');
 
     expect((new CacheRepository)->getIcons($set, ['package', 'pkg'])->missing)->toBe([])
-        ->and((new CacheRepository)->getIconSetInfoSummary($set))
+        ->and((new CacheRepository)->getIconSetInfoSummary($set)?->toArray())
         ->toBe(['prefix' => 'lucide', 'lastModified' => 1700000000, 'width' => 24, 'height' => 24]);
 
     expect(remoteIconSets()->find('lucide', ['package', 'pkg'], $notFound))->toEqual($icons);
@@ -338,11 +338,11 @@ it('rethrows without an icon request when no list was ever fetched and the hosts
 it('builds the summary from the root-only request on a cache miss', function () {
     $notFound = IconSetNotFoundException::forPrefix('lucide');
 
-    expect(remoteIconSets()->summary('lucide', $notFound))
+    expect(remoteIconSets()->summary('lucide', $notFound)->toArray())
         ->toBe(['prefix' => 'lucide', 'lastModified' => 1700000000, 'width' => 24, 'height' => 24]);
     Http::assertSent(fn (Request $request) => $request->url() === 'https://one.test/lucide.json?icons=');
 
-    expect(remoteIconSets()->summary('lucide', $notFound))->toHaveKey('width', 24);
+    expect(remoteIconSets()->summary('lucide', $notFound)->width)->toBe(24);
     Http::assertSentCount(2);
 });
 
@@ -433,7 +433,7 @@ it('builds the summary from the icons fetch of the same instance when found icon
 
     $remote->find('lucide', ['package'], $notFound);
 
-    expect($remote->summary('lucide', $notFound))
+    expect($remote->summary('lucide', $notFound)->toArray())
         ->toBe(['prefix' => 'lucide', 'lastModified' => 1700000000, 'width' => 24, 'height' => 24])
         ->and(requestsTo('/lucide.json'))->toBe(1);
     Log::shouldHaveReceived('warning')->with(
@@ -485,7 +485,7 @@ it('rebuilds the summary from the cached icons served in this request when the s
     $remote = remoteIconSets();
     $remote->find('lucide', ['package'], $notFound);
 
-    expect($remote->summary('lucide', $notFound))->toBe(['prefix' => 'lucide', 'width' => 24, 'height' => 24]);
+    expect($remote->summary('lucide', $notFound)->toArray())->toBe(['prefix' => 'lucide', 'width' => 24, 'height' => 24]);
 });
 
 it('still rethrows from summary when nothing was served from the cache and the hosts are down', function () {

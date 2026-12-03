@@ -134,3 +134,22 @@ it('answers with an icon whose name is a number under that name', function (stri
     'cached' => 'array',
     'uncached' => '',
 ]);
+
+it('answers and renders for a set whose root holds a value the summary cannot', function (string $route) {
+    $root = temporaryDirectory();
+    writeSplitSet($root, 'odd', ['a' => ['body' => '<path/>']]);
+    file_put_contents($root.'/odd/icons.json', json_encode([
+        'prefix' => 'odd', 'width' => true, 'height' => 24, 'icons' => ['a' => ['body' => '<path/>']], 'aliases' => [],
+    ], JSON_THROW_ON_ERROR));
+    useIconSources([['source' => 'path', 'path' => $root]]);
+
+    $response = test()->get(route($route, ['set' => 'odd', 'icons' => 'a']));
+
+    $response->assertOk();
+    expect($response->json())->not->toHaveKey('width')
+        ->and($response->json('height'))->toBe(24)
+        ->and(icon('odd:a'))->toContain('<path/>');
+})->with([
+    ['iconify-api.set-icons-json.show'],
+    ['iconify-api.set-json.show'],
+]);

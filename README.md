@@ -679,7 +679,7 @@ These changed:
 - `IconFinder::find()` and `IconFinder::findInData()` return an `AbeTwoThree\LaravelIconifyApi\Data\FoundIcons` of `IconEntry` objects. `CacheRepository::getIcons()` returns `CachedIcons`, whose `missing` lists the names that weren't cached. `setIcon()` takes an `IconEntry`. `IconDataResolver::resolve()` takes an `IconEntry`. A custom `IconFinder` must return `FoundIcons`. The `TIconData` and `TFoundIcons` PHPStan types are gone from `Icons\Contracts\IconFinder`. Use `IconEntry` (shape `TIconEntryArray`) and `FoundIcons` instead.
 - `LaravelIconifyApi::prefixes()` stays, and now lists the prefixes of every source.
 - The `TIconSetInfo` PHPStan type now marks every key but `prefix` optional, because a set may ship no info, and types each of them `mixed`, because the info is not validated. `prefix` is always a string. When the info names none, or one that is not a string, it is the requested prefix.
-- In the `TIconResponse` and `TIconSetInfoSummary` PHPStan types, `lastModified` changed from a required `int` to an optional `int|float|string`, because the package copies it only when the set's JSON holds a truthy one.
+- `IconSetInfoSummaryFinder::find()` and `summarize()` return an `AbeTwoThree\LaravelIconifyApi\Data\IconSetSummary`, and `IconDataResponse::get()` returns an `IconResponse`. Their `TIconSetInfoSummary` and `TIconResponse` PHPStan types are gone. `lastModified` is null when the set has no truthy one, where the array left the key out. The `CacheRepository` summary getter and setter use `IconSetSummary`. `summarize()` drops a root value its field cannot hold, such as a boolean `width`, where it used to copy it.
 
 ### `enabled = false` no longer breaks `icon()`
 

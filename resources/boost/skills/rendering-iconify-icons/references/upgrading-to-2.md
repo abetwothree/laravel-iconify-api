@@ -74,7 +74,8 @@ Detection: app code calls any of these.
 - `Icons\Contracts\IconSetsFileFinder`, `Icons\IconSetsFileFinder` or `Icons\IconSetsFileFinderCached`.
 - `CacheRepository::getFileSet()` or `setFileSet()`.
 - Code that reads the arrays `IconFinder::find()` or `CacheRepository::getIcons()` returned, calls `setIcon()` with an
-  array, implements the `IconFinder` contract, or imports the `TIconData` or `TFoundIcons` PHPStan type.
+  array, implements the `IconFinder` contract, or imports the `TIconData`, `TFoundIcons`, `TIconSetInfoSummary` or
+  `TIconResponse` PHPStan type.
 
 To find where a set lives, resolve `AbeTwoThree\LaravelIconifyApi\IconSets\Contracts\IconSetResolver` and call
 `resolve($prefix)`. The returned `IconSet` has `iconsFile` and `infoFile`. The `CacheRepository` icon and info
@@ -85,6 +86,12 @@ methods now take that `IconSet` where they took a prefix string.
 cached. `setIcon()` takes an `IconEntry`. `IconDataResolver::resolve()` takes an `IconEntry`. A custom `IconFinder`
 must return `FoundIcons`. The `TIconData` and `TFoundIcons` PHPStan types are gone from
 `Icons\Contracts\IconFinder`. Use `IconEntry` (shape `TIconEntryArray`) and `FoundIcons` instead.
+
+`IconSetInfoSummaryFinder::find()` and `summarize()` return an `AbeTwoThree\LaravelIconifyApi\Data\IconSetSummary`, and
+`IconDataResponse::get()` returns an `IconResponse`. Their `TIconSetInfoSummary` and `TIconResponse` PHPStan types are
+gone. `lastModified` is null when the set has no truthy one, where the array left the key out. The `CacheRepository`
+summary getter and setter use `IconSetSummary`. `summarize()` drops a root value its field cannot hold, such as a
+boolean `width`, where it used to copy it.
 
 ## 7. Smaller changes
 

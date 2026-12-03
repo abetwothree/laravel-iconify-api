@@ -6,28 +6,14 @@ namespace AbeTwoThree\LaravelIconifyApi\Icons;
 
 use AbeTwoThree\LaravelIconifyApi\Data\FoundIcons;
 use AbeTwoThree\LaravelIconifyApi\Data\IconEntry;
+use AbeTwoThree\LaravelIconifyApi\Data\IconResponse;
+use AbeTwoThree\LaravelIconifyApi\Data\IconSetSummary;
 use AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconFinder as IconFinderContract;
 use AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconSetInfoSummaryFinder as IconSetInfoSummaryFinderContract;
 use AbeTwoThree\LaravelIconifyApi\Icons\Support\IconifySvgBuilder;
 
 /**
- * @phpstan-import-type TIconSetInfoSummary from IconSetInfoSummaryFinderContract
  * @phpstan-import-type TIcons from IconFinderContract
- * @phpstan-import-type TAliases from IconFinderContract
- * @phpstan-import-type TNotFound from IconFinderContract
- *
- * @phpstan-type TIconResponse = array{
- *      prefix: string,
- *      lastModified?: int|float|string,
- *      left?: int|float|string,
- *      top?: int|float|string,
- *      width?: int|float|string,
- *      height?: int|float|string,
- *      provider?: string,
- *      aliases: TAliases,
- *      icons: TIcons,
- *      not_found?: TNotFound,
- * }
  */
 class IconDataResponse
 {
@@ -46,10 +32,11 @@ class IconDataResponse
     ) {}
 
     /**
+     * Builds the response for the requested names: the set's root summary over every found entry.
+     *
      * @param  array<int, string>  $icons
-     * @return TIconResponse
      */
-    public function get(string $prefix, array $icons): array
+    public function get(string $prefix, array $icons): IconResponse
     {
         // Icons first: a remote set's summary is cached while its icons are fetched, saving a round trip.
         $foundIcons = $this->iconFinder->find($prefix, $icons);
@@ -60,25 +47,21 @@ class IconDataResponse
 
     /**
      * Merges every found entry under the set's root summary.
-     *
-     * @param  TIconSetInfoSummary  $iconSetInfo
-     * @return TIconResponse
      */
-    protected function flattenIconResponse(array $iconSetInfo, FoundIcons $found): array
+    protected function flattenIconResponse(IconSetSummary $summary, FoundIcons $found): IconResponse
     {
-        $root = $iconSetInfo;
-        $iconSetInfo['icons'] = [];
-        $iconSetInfo['aliases'] = [];
-        $iconSetInfo['not_found'] = [];
+        $icons = [];
+        $aliases = [];
+        $notFound = [];
 
         // array_replace() keeps an icon named `24`, which PHP keys as an int, where array_merge() would renumber it.
         foreach ($found as $entry) {
-            $iconSetInfo['aliases'] = array_replace($iconSetInfo['aliases'], $entry->aliases);
-            $iconSetInfo['icons'] = array_replace($iconSetInfo['icons'], $this->iconsUnderRoot($entry, $root));
-            $iconSetInfo['not_found'] = array_merge($iconSetInfo['not_found'], $entry->notFound);
+            $aliases = array_replace($aliases, $entry->aliases);
+            $icons = array_replace($icons, $this->iconsUnderRoot($entry, $summary));
+            $notFound = array_merge($notFound, $entry->notFound);
         }
 
-        return $iconSetInfo;
+        return new IconResponse($summary, $icons, $aliases, $notFound);
     }
 
     /**
@@ -87,16 +70,17 @@ class IconDataResponse
      * A remote cache key has no set version, so a cached entry can outlive a change to the set's root. Aliases need
      * nothing: they inherit from their parent icon, which is in the same entry.
      *
-     * @param  TIconSetInfoSummary  $root
      * @return TIcons
      */
-    protected function iconsUnderRoot(IconEntry $entry, array $root): array
+    protected function iconsUnderRoot(IconEntry $entry, IconSetSummary $summary): array
     {
         $icons = $entry->icons;
 
         if ($entry->defaults === null) {
             return $icons;
         }
+
+        $root = $summary->toArray();
 
         foreach (self::DEFAULT_DIMENSIONS as $property => $default) {
             // Read as IconifySvgBuilder reads them, so 24, 24.0 and "24" agree and a local set's entry never changes.

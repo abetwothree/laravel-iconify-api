@@ -7,8 +7,8 @@ namespace AbeTwoThree\LaravelIconifyApi\IconSets\Remote;
 use AbeTwoThree\LaravelIconifyApi\Cache\CacheRepository;
 use AbeTwoThree\LaravelIconifyApi\Data\FoundIcons;
 use AbeTwoThree\LaravelIconifyApi\Data\IconEntry;
+use AbeTwoThree\LaravelIconifyApi\Data\IconSetSummary;
 use AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconFinder as IconFinderContract;
-use AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconSetInfoSummaryFinder as IconSetInfoSummaryFinderContract;
 use AbeTwoThree\LaravelIconifyApi\Icons\IconFinder;
 use AbeTwoThree\LaravelIconifyApi\Icons\IconSetInfoSummaryFinder;
 use AbeTwoThree\LaravelIconifyApi\IconSets\IconSetNotFoundException;
@@ -17,9 +17,8 @@ use Illuminate\Support\Facades\Log;
 
 /**
  * @phpstan-import-type TIconSetData from IconFinderContract
- * @phpstan-import-type TIconSetInfoSummary from IconSetInfoSummaryFinderContract
  *
- * @phpstan-type TRemoteFetch = array{data: TIconSetData, summary: TIconSetInfoSummary}
+ * @phpstan-type TRemoteFetch = array{data: TIconSetData, summary: IconSetSummary}
  */
 class RemoteIconSets
 {
@@ -31,14 +30,14 @@ class RemoteIconSets
     /**
      * Summaries built from this instance's fetches, keyed by prefix, so a request never fetches a set's root twice.
      *
-     * @var array<array-key, TIconSetInfoSummary>
+     * @var array<array-key, IconSetSummary>
      */
     protected array $summaries = [];
 
     /**
      * Summaries rebuilt from cached icons served by this instance, used only when no real summary can be had.
      *
-     * @var array<array-key, TIconSetInfoSummary>
+     * @var array<array-key, IconSetSummary>
      */
     protected array $fallbackSummaries = [];
 
@@ -105,11 +104,9 @@ class RemoteIconSets
      *
      * When all three fail, a root rebuilt from cached icons this instance served stands in, without `lastModified`.
      *
-     * @return TIconSetInfoSummary
-     *
      * @throws IconSetNotFoundException When the prefix is unsafe, or no summary can be had and no cached icon was served.
      */
-    public function summary(string $prefix, IconSetNotFoundException $notFound): array
+    public function summary(string $prefix, IconSetNotFoundException $notFound): IconSetSummary
     {
         if (! IconSetResolver::isSafePrefix($prefix)) {
             throw $notFound;
@@ -141,17 +138,9 @@ class RemoteIconSets
     protected function rememberFallbackSummary(string $prefix, FoundIcons $found): void
     {
         foreach ($found as $entry) {
-            $summary = ['prefix' => $prefix];
+            $this->fallbackSummaries[$prefix] = IconSetInfoSummaryFinder::summarize($prefix, $entry->defaults ?? []);
 
-            foreach (['left', 'top', 'width', 'height'] as $key) {
-                if (isset($entry->defaults[$key])) {
-                    $summary[$key] = $entry->defaults[$key];
-                }
-            }
-
-            $this->fallbackSummaries[$prefix] = $summary;
-
-            return;
+            break;
         }
     }
 
