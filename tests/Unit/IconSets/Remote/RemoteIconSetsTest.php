@@ -213,6 +213,14 @@ it('rethrows when a host says the set does not exist', function () {
         ->and(requestsTo('/lucide.json'))->toBe(2);
 });
 
+it('rethrows the not-found exception for a malformed body instead of crashing the finder', function () {
+    $notFound = IconSetNotFoundException::forPrefix('lucide');
+    $this->icons = fn () => Http::response(['icons' => ['package' => ['body' => '<g/>']], 'aliases' => ['pkg' => 'package']]);
+
+    expect(thrownBy(fn () => remoteIconSets()->find('lucide', ['pkg'], $notFound)))->toBe($notFound)
+        ->and(remoteMarkedUnavailable())->toBeTrue();
+});
+
 it('reports a remote alias with a missing parent as not found', function () {
     $icons = remoteIconSets()->find('lucide', ['package', 'orphan'], IconSetNotFoundException::forPrefix('lucide'));
 

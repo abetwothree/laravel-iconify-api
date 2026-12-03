@@ -46,6 +46,23 @@ it('moves to the next host on a failure', function (Closure $first) {
     'too large' => fn () => fn () => Http::response(str_repeat(' ', RemoteIconSetClient::MAX_RESPONSE_BYTES + 1).'{}', 200),
 ]);
 
+it('treats a body whose icons or aliases would crash the finder as a failed host', function (array $body) {
+    Http::fake(['one.test/*' => Http::response($body), 'two.test/*' => Http::response(['icons' => [], 'aliases' => []])]);
+
+    expect($this->client->icons('mdi', ['home'])['host'])->toBe('https://two.test');
+})->with([
+    'icon is a string' => [['icons' => ['home' => 'x'], 'aliases' => []]],
+    'icon is null' => [['icons' => ['home' => null], 'aliases' => []]],
+    'alias is a string' => [['icons' => [], 'aliases' => ['b' => 'home']]],
+    'alias is null' => [['icons' => [], 'aliases' => ['b' => null]]],
+    'alias has no parent' => [['icons' => [], 'aliases' => ['b' => ['width' => 1]]]],
+    'alias parent is an int' => [['icons' => [], 'aliases' => ['b' => ['parent' => 5]]]],
+    'alias parent is an array' => [['icons' => [], 'aliases' => ['b' => ['parent' => ['x']]]]],
+    'alias parent is null' => [['icons' => [], 'aliases' => ['b' => ['parent' => null]]]],
+    'not_found holds a non-string' => [['icons' => [], 'aliases' => [], 'not_found' => [5]]],
+    'not_found is keyed' => [['icons' => [], 'aliases' => [], 'not_found' => ['a' => 'home']]],
+]);
+
 it('reads a response with no aliases key as empty aliases', function () {
     Http::fake(['one.test/*' => Http::response('{"prefix":"mdi","icons":{}}', 200)]);
 
@@ -82,6 +99,13 @@ it('keeps response bodies out of the message when every host throws a request ex
         ->and($e->getMessage())->not->toContain('SECRET-BODY');
 });
 
+it('names an unusable 200 response in the failure message', function () {
+    Http::fake(['*' => Http::response('<html>portal</html>', 200)]);
+
+    expect(thrownBy(fn () => $this->client->icons('mdi', ['home']))->getMessage())
+        ->toBe('Every remote icon host failed. Last error: unusable HTTP 200 response from https://two.test');
+});
+
 it('splits a long batch so each url stays within the limit', function () {
     Http::fake(['one.test/*' => fn (Request $r) => Http::response(['icons' => [], 'aliases' => [], 'not_found' => explode(',', $r['icons'])])]);
     $names = array_map(fn ($i) => 'icon-name-'.$i, range(1, 80));
@@ -109,6 +133,12 @@ it('lists only safe prefixes from the collections endpoint', function () {
     expect($this->client->prefixes())->toBe(['mdi', 'lucide']);
 });
 
+it('keeps the real prefixes when the collections body has a stray non-array key', function () {
+    Http::fake(['one.test/collections' => Http::response(['$schema' => 'x', 'mdi' => [], 'lucide' => []])]);
+
+    expect($this->client->prefixes())->toBe(['mdi', 'lucide']);
+});
+
 it('asks for the root only when no names are given', function () {
     Http::fake(['one.test/*' => Http::response(['prefix' => 'mdi', 'width' => 24, 'icons' => [], 'aliases' => []])]);
 
@@ -126,6 +156,9 @@ it('moves to the next host when the collections endpoint fails', function (Closu
     'body 404' => fn () => fn () => Http::response('404', 200),
     'server error' => fn () => fn () => Http::response('', 500),
     'json list' => fn () => fn () => Http::response(['mdi'], 200),
+    'empty object' => fn () => fn () => Http::response('{}', 200),
+    'empty array' => fn () => fn () => Http::response('[]', 200),
+    'only non-array values' => fn () => fn () => Http::response(['$schema' => 'x', 'count' => 3], 200),
     'error object' => fn () => fn () => Http::response(['error' => 'nope'], 200),
     'html page' => fn () => fn () => Http::response('<html></html>', 200),
 ]);

@@ -24,6 +24,7 @@ use Illuminate\Support\Facades\Http;
  *
  * @phpstan-type TRemoteBody = array<array-key, mixed>
  * @phpstan-type TRemoteSet = array{icons: TIcons, aliases?: TAliases, not_found?: TNotFound}
+ * @phpstan-type TRemoteSetWithAliases = array{icons: TIcons, aliases: TAliases, not_found?: TNotFound}
  */
 class RemoteIconSetClient
 {
@@ -45,24 +46,9 @@ class RemoteIconSetClient
      */
     public function prefixes(): array
     {
-        $result = $this->fetch(
-            '/collections',
-            null,
-            fn (array $body): bool => array_all($body, fn (mixed $value): bool => is_array($value)),
-            false,
-            null,
-        );
-        $prefixes = [];
+        $result = $this->fetch('/collections', null, $this->safePrefixes(...), false, null);
 
-        foreach (array_keys($result[1] ?? []) as $key) {
-            $prefix = (string) $key;
-
-            if (IconSetResolver::isSafePrefix($prefix)) {
-                $prefixes[] = $prefix;
-            }
-        }
-
-        return $prefixes;
+        return $result[1] ?? [];
     }
 
     /**
@@ -83,7 +69,7 @@ class RemoteIconSetClient
         $current = null;
 
         foreach ($this->batches($path, $names) as $batch) {
-            $result = $this->fetch($path, $batch, $this->hasIconSetShape(...), true, $current);
+            $result = $this->fetch($path, $batch, $this->withAliases(...), true, $current);
 
             if ($result === null) {
                 return null;
@@ -91,12 +77,6 @@ class RemoteIconSetClient
 
             [$host, $body] = $result;
             $current = $host;
-
-            if (! $this->hasIconSetShape($body)) {
-                return null;
-            }
-
-            $body['aliases'] ??= [];
 
             if ($merged === null) {
                 $merged = $body;
@@ -170,15 +150,18 @@ class RemoteIconSetClient
     /**
      * Asks each host in turn and returns the first usable answer, or null when a host says the set is missing.
      *
+     * @template T
+     *
      * @param  list<string>|null  $names  The `icons` query, or null for a path with no query.
-     * @param  (Closure(TRemoteBody): bool)|null  $accepts  Whether a decoded body has the shape the caller needs.
+     * @param  Closure(TRemoteBody): (T|null)  $accepts  Turns a decoded body into what the caller needs, or null
+     *                                                   when the body is unusable and the host counts as failed.
      * @param  bool  $missingIsAnswer  Whether a 404 means the thing does not exist, rather than a failed host.
      * @param  string|null  $startHost  A host to try first, as returned by an earlier call; the rest keep their order.
-     * @return array{0: string, 1: TRemoteBody}|null The answering host and its decoded body.
+     * @return array{0: string, 1: T}|null The answering host and what `$accepts` made of its body.
      *
      * @throws RemoteHostsUnavailableException When every host fails.
      */
-    protected function fetch(string $path, ?array $names, ?Closure $accepts, bool $missingIsAnswer, ?string $startHost): ?array
+    protected function fetch(string $path, ?array $names, Closure $accepts, bool $missingIsAnswer, ?string $startHost): ?array
     {
         $lastError = 'no hosts configured';
 
@@ -205,13 +188,17 @@ class RemoteIconSetClient
                 return null;
             }
 
-            if (! is_array($body) || ($accepts !== null && ! $accepts($body))) {
-                $lastError = "HTTP {$response->status()} from {$base}";
+            $accepted = is_array($body) ? $accepts($body) : null;
+
+            if ($accepted === null) {
+                $lastError = $response->status() === 200
+                    ? "unusable HTTP 200 response from {$base}"
+                    : "HTTP {$response->status()} from {$base}";
 
                 continue;
             }
 
-            return [$base, $body];
+            return [$base, $accepted];
         }
 
         throw RemoteHostsUnavailableException::forHosts($this->config->hosts, $lastError);
@@ -250,19 +237,59 @@ class RemoteIconSetClient
             return 404;
         }
 
-        if ($status !== 200 || strlen($response->body()) > self::MAX_RESPONSE_BYTES) {
+        $raw = $response->body();
+
+        if ($status !== 200 || strlen($raw) > self::MAX_RESPONSE_BYTES) {
             return null;
         }
 
-        $decoded = json_decode($response->body(), true);
+        $decoded = json_decode($raw, true);
 
         return $decoded === 404 || is_array($decoded) ? $decoded : null;
     }
 
     /**
-     * Whether the body has array `icons` and, when present, array `aliases` and `not_found`.
+     * Lists the safe prefixes among the array-valued entries, or null when the body holds none.
      *
-     * Contents stay unvalidated, as for a local set; every consumer narrows what it reads.
+     * A stray scalar key such as `$schema` is skipped, but a body with no set at all is not a prefix list.
+     *
+     * @param  TRemoteBody  $body
+     * @return list<string>|null
+     */
+    protected function safePrefixes(array $body): ?array
+    {
+        $sets = array_filter($body, is_array(...));
+
+        if ($sets === []) {
+            return null;
+        }
+
+        $prefixes = [];
+
+        foreach (array_keys($sets) as $key) {
+            if (IconSetResolver::isSafePrefix((string) $key)) {
+                $prefixes[] = (string) $key;
+            }
+        }
+
+        return $prefixes;
+    }
+
+    /**
+     * Returns a valid icon set body with `aliases` filled in, or null when the body is not usable.
+     *
+     * @param  TRemoteBody  $body
+     * @return TRemoteSetWithAliases|null
+     */
+    protected function withAliases(array $body): ?array
+    {
+        return $this->hasIconSetShape($body) ? [...$body, 'aliases' => $body['aliases'] ?? []] : null;
+    }
+
+    /**
+     * Whether the body has the icons, aliases and not_found the finder reads, each of the shape it assumes.
+     *
+     * Every icon must be an array and every alias an array with a string parent, or the finder would crash on it.
      *
      * @param  TRemoteBody  $body
      *
@@ -270,9 +297,20 @@ class RemoteIconSetClient
      */
     protected function hasIconSetShape(array $body): bool
     {
-        return isset($body['icons']) && is_array($body['icons'])
-            && (! array_key_exists('aliases', $body) || is_array($body['aliases']))
-            && (! array_key_exists('not_found', $body) || is_array($body['not_found']));
+        if (! isset($body['icons']) || ! is_array($body['icons']) || ! array_all($body['icons'], fn (mixed $icon): bool => is_array($icon))) {
+            return false;
+        }
+
+        if (array_key_exists('aliases', $body) && (! is_array($body['aliases']) || ! array_all(
+            $body['aliases'],
+            fn (mixed $alias): bool => is_array($alias) && is_string($alias['parent'] ?? null),
+        ))) {
+            return false;
+        }
+
+        return ! array_key_exists('not_found', $body) || (is_array($body['not_found'])
+            && array_is_list($body['not_found'])
+            && array_all($body['not_found'], fn (mixed $name): bool => is_string($name)));
     }
 
     /**
