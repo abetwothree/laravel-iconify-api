@@ -75,6 +75,7 @@ return [
     | set. Only the set prefix and the icon names leave the app. It needs a
     | cache store. `timeout` is the seconds each host gets to answer. A host
     | that errors or sends an unusable answer is skipped for the next one.
+    | Every host must serve the same icon data, as mirrors of one API do.
     |
     */
 

@@ -125,6 +125,7 @@ API, cached, and served by `icon()`, the facade, `<x-icon>` and the `/iconify/ap
 
 - `enabled` must be `true` or `false`; `1` throws an `InvalidArgumentException`.
 - `hosts` is a non-empty list of `http` or `https` base URLs with no credentials, query or fragment, tried in order.
+  Every host must serve the same icon data, as mirrors do.
   `timeout` is a finite number of seconds per host.
 - It applies only to a prefix that no source holds and that a host lists at `{host}/collections`. A made-up prefix
   sends no icon request. It can cause only the `/collections` list refresh: daily, or every `not_found_cache_ttl`

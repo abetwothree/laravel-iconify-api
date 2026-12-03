@@ -452,7 +452,7 @@ It is off by default. With it off, the package sends no outbound request. Turn i
 ```
 
 - `enabled` is read as a strict boolean, so the env value must be `true` or `false`. `1` throws an `InvalidArgumentException`.
-- `hosts` must be a non-empty list of `http` or `https` base URLs. A base URL may include a path, such as `https://example.com/iconify`, but no credentials, query or fragment. List a self-hosted Iconify API here to use it instead.
+- `hosts` must be a non-empty list of `http` or `https` base URLs. A base URL may include a path, such as `https://example.com/iconify`, but no credentials, query or fragment. List a self-hosted Iconify API here to use it instead. Every entry must serve the same icon data, for example mirrors of one Iconify API, because a request can fail over to any of them.
 - `timeout` is the seconds each host gets to answer. It must be a finite number above 0.
 - `php artisan about` shows the state in its `Remote fallback` row: `off`, `off (no cache store)`, `on:` followed by the hosts, or the config error.
 
