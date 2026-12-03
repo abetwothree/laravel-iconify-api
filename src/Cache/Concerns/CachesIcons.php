@@ -61,7 +61,8 @@ trait CachesIcons
      *
      * A hit is immutable for as long as the *installed version* of the icon set is. The key
      * carries the set's token, so an upgrade or a change of source reads a fresh entry and
-     * the old one ages out after `found_cache_ttl`.
+     * the old one ages out after `found_cache_ttl`. A remote set's token has no version, so
+     * an icon redrawn upstream shows once its hit expires.
      *
      * A miss expires: `IconFinder::find()` returns an entry for every requested name,
      * so a request can mint one per name it invents and nothing here calls `forget()`.

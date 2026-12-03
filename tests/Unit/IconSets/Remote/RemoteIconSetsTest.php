@@ -1,0 +1,371 @@
+<?php
+
+declare(strict_types=1);
+
+use AbeTwoThree\LaravelIconifyApi\Cache\CacheRepository;
+use AbeTwoThree\LaravelIconifyApi\Icons\IconFinder;
+use AbeTwoThree\LaravelIconifyApi\IconSets\IconSetNotFoundException;
+use AbeTwoThree\LaravelIconifyApi\IconSets\Remote\RemoteFallbackConfig;
+use AbeTwoThree\LaravelIconifyApi\IconSets\Remote\RemoteIconSetClient;
+use AbeTwoThree\LaravelIconifyApi\IconSets\Remote\RemoteIconSets;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+
+beforeEach(function () {
+    config()->set('iconify-api.cache_store', 'array');
+    config()->set('iconify-api.remote_fallback.enabled', true);
+    config()->set('iconify-api.remote_fallback.hosts', ['https://one.test']);
+    Http::preventStrayRequests();
+    Log::spy();
+    $this->freezeSecond();
+
+    $this->collections = fn () => Http::response(['lucide' => []]);
+    $this->icons = fn () => Http::response(lucideBody());
+    fakeRemoteHost('one.test');
+});
+
+/**
+ * A remote answer for lucide: one icon, an alias of it, and an alias whose parent is missing.
+ *
+ * @return array<string, mixed>
+ */
+function lucideBody(): array
+{
+    return [
+        'prefix' => 'lucide',
+        'lastModified' => 1700000000,
+        'width' => 24,
+        'height' => 24,
+        'icons' => ['package' => ['body' => '<path d="M12 2v20"/>']],
+        'aliases' => ['pkg' => ['parent' => 'package'], 'orphan' => ['parent' => 'missing-parent']],
+    ];
+}
+
+/**
+ * Fakes a host's `collections` and `lucide.json` routes, answering through test()->collections and test()->icons.
+ *
+ * A test swaps those closures to change an answer mid-run; a second Http::fake() could not, as the first stub wins.
+ */
+function fakeRemoteHost(string $host): void
+{
+    Http::fake([
+        "{$host}/collections" => fn (Request $request) => (test()->collections)($request),
+        "{$host}/lucide.json*" => fn (Request $request) => (test()->icons)($request),
+    ]);
+}
+
+/**
+ * Builds the remote layer from the current config, as the container will.
+ */
+function remoteIconSets(): RemoteIconSets
+{
+    $config = RemoteFallbackConfig::fromConfig();
+
+    return new RemoteIconSets($config, new RemoteIconSetClient($config), new CacheRepository, app(IconFinder::class));
+}
+
+/**
+ * Runs the callback and returns what it threw, failing the test when it throws nothing.
+ */
+function thrownBy(Closure $callback): Throwable
+{
+    try {
+        $callback();
+    } catch (Throwable $e) {
+        return $e;
+    }
+
+    test()->fail('Expected an exception.');
+}
+
+/**
+ * Counts the recorded requests whose URL contains the given text.
+ */
+function requestsTo(string $needle): int
+{
+    return collect(Http::recorded())->filter(fn (array $pair) => str_contains($pair[0]->url(), $needle))->count();
+}
+
+/**
+ * Whether the outage marker is set for the configured hosts.
+ */
+function remoteMarkedUnavailable(): bool
+{
+    return (new CacheRepository)->remoteHostsUnavailable(RemoteFallbackConfig::fromConfig()->hostsToken());
+}
+
+it('fetches a listed set and caches its icons and summary', function () {
+    $notFound = IconSetNotFoundException::forPrefix('lucide');
+
+    $icons = remoteIconSets()->find('lucide', ['package', 'pkg'], $notFound);
+
+    expect($icons['package']['icons'])->toBe(['package' => ['body' => '<path d="M12 2v20"/>']])
+        ->and($icons['package'])->not->toHaveKey('not_found')
+        ->and($icons['pkg']['aliases'])->toBe(['pkg' => ['parent' => 'package']])
+        ->and($icons['pkg']['icons'])->toHaveKey('package')
+        ->and($icons['pkg'])->not->toHaveKey('not_found');
+
+    $set = RemoteFallbackConfig::fromConfig()->iconSet('lucide');
+
+    expect((new CacheRepository)->getIcons($set, ['package', 'pkg'])['not_found'])->toBe([])
+        ->and((new CacheRepository)->getIconSetInfoSummary($set))
+        ->toBe(['prefix' => 'lucide', 'lastModified' => 1700000000, 'width' => 24, 'height' => 24]);
+
+    expect(remoteIconSets()->find('lucide', ['package', 'pkg'], $notFound))->toBe($icons);
+    Http::assertSentCount(2);
+});
+
+it('rethrows the same exception for an unsafe prefix without any request', function () {
+    $notFound = IconSetNotFoundException::forPrefix('../x');
+
+    expect(thrownBy(fn () => remoteIconSets()->find('../x', ['package'], $notFound)))->toBe($notFound)
+        ->and(thrownBy(fn () => remoteIconSets()->summary('../x', $notFound)))->toBe($notFound);
+
+    Http::assertNothingSent();
+});
+
+it('rethrows for a prefix the hosts do not list, after one list request', function () {
+    $notFound = IconSetNotFoundException::forPrefix('made-up');
+
+    expect(thrownBy(fn () => remoteIconSets()->find('made-up', ['x'], $notFound)))->toBe($notFound)
+        ->and(thrownBy(fn () => remoteIconSets()->find('made-up', ['x'], $notFound)))->toBe($notFound)
+        ->and(thrownBy(fn () => remoteIconSets()->summary('made-up', $notFound)))->toBe($notFound);
+
+    Http::assertSentCount(1);
+    Http::assertSent(fn (Request $request) => $request->url() === 'https://one.test/collections');
+});
+
+it('serves cached icons during an outage', function () {
+    $notFound = IconSetNotFoundException::forPrefix('lucide');
+    remoteIconSets()->find('lucide', ['package', 'pkg'], $notFound);
+
+    $this->collections = fn () => Http::response('', 503);
+    $this->icons = fn () => Http::response('', 503);
+    $this->travel(RemoteIconSets::PREFIX_LIST_LIFETIME + 1)->seconds();
+
+    // Cached icons need neither the prefix list nor a host.
+    expect(remoteIconSets()->find('lucide', ['package', 'pkg'], $notFound))->toHaveKeys(['package', 'pkg']);
+    Http::assertSentCount(2);
+
+    // A name that needs a host fails and marks the outage; the cached names keep serving.
+    expect(thrownBy(fn () => remoteIconSets()->find('lucide', ['house'], $notFound)))->toBe($notFound)
+        ->and(remoteMarkedUnavailable())->toBeTrue()
+        ->and(remoteIconSets()->find('lucide', ['package', 'pkg'], $notFound)['package'])->not->toHaveKey('not_found');
+});
+
+it('keeps the last good list when a refresh fails', function () {
+    $notFound = IconSetNotFoundException::forPrefix('lucide');
+    remoteIconSets()->find('lucide', ['package'], $notFound);
+
+    $this->travel(RemoteIconSets::PREFIX_LIST_LIFETIME + 1)->seconds();
+    $this->collections = fn () => Http::response('', 503);
+
+    expect(remoteIconSets()->find('lucide', ['pkg'], $notFound)['pkg']['icons'])->toHaveKey('package')
+        ->and(requestsTo('/collections'))->toBe(2)
+        ->and(remoteMarkedUnavailable())->toBeFalse();
+
+    Log::shouldHaveReceived('warning')->with('The remote icon fallback could not reach any host.', [
+        'hosts' => ['https://one.test'],
+        'error' => 'Every remote icon host failed. Last error: HTTP 503 from https://one.test',
+    ])->once();
+
+    // Within the outage window the old list is used without asking again.
+    remoteIconSets()->find('lucide', ['orphan'], $notFound);
+    expect(requestsTo('/collections'))->toBe(2)
+        ->and(requestsTo('/lucide.json'))->toBe(3);
+
+    $this->travel(301)->seconds();
+    remoteIconSets()->find('lucide', ['house'], $notFound);
+
+    expect(requestsTo('/collections'))->toBe(3)
+        ->and(requestsTo('/lucide.json'))->toBe(4);
+});
+
+it('marks the hosts unavailable when every host fails and stops asking until it lifts', function () {
+    $notFound = IconSetNotFoundException::forPrefix('lucide');
+    $this->icons = fn () => Http::response('', 503);
+
+    expect(thrownBy(fn () => remoteIconSets()->find('lucide', ['package'], $notFound)))->toBe($notFound)
+        ->and(remoteMarkedUnavailable())->toBeTrue();
+
+    Log::shouldHaveReceived('warning')->with('The remote icon fallback could not reach any host.', [
+        'hosts' => ['https://one.test'],
+        'error' => 'Every remote icon host failed. Last error: HTTP 503 from https://one.test',
+    ])->once();
+    Http::assertSentCount(2);
+
+    expect(thrownBy(fn () => remoteIconSets()->find('lucide', ['package'], $notFound)))->toBe($notFound)
+        ->and(thrownBy(fn () => remoteIconSets()->summary('lucide', $notFound)))->toBe($notFound);
+    Http::assertSentCount(2);
+
+    $this->travel(301)->seconds();
+    $this->icons = fn () => Http::response(lucideBody());
+
+    expect(remoteIconSets()->find('lucide', ['package'], $notFound)['package'])->not->toHaveKey('not_found')
+        ->and(requestsTo('/lucide.json'))->toBe(2)
+        ->and(requestsTo('/collections'))->toBe(1);
+});
+
+it('uses a 60 second outage window when misses are not cached', function () {
+    config()->set('iconify-api.not_found_cache_ttl', 0);
+    $notFound = IconSetNotFoundException::forPrefix('lucide');
+    $this->icons = fn () => Http::response('', 503);
+
+    expect(thrownBy(fn () => remoteIconSets()->find('lucide', ['package'], $notFound)))->toBe($notFound);
+
+    $this->travel(59)->seconds();
+    expect(thrownBy(fn () => remoteIconSets()->find('lucide', ['package'], $notFound)))->toBe($notFound)
+        ->and(requestsTo('/lucide.json'))->toBe(1);
+
+    $this->travel(2)->seconds();
+    expect(thrownBy(fn () => remoteIconSets()->find('lucide', ['package'], $notFound)))->toBe($notFound)
+        ->and(requestsTo('/lucide.json'))->toBe(2);
+});
+
+it('rethrows when a host says the set does not exist', function () {
+    $notFound = IconSetNotFoundException::forPrefix('lucide');
+    $this->icons = fn () => Http::response('404', 200);
+
+    expect(thrownBy(fn () => remoteIconSets()->find('lucide', ['package'], $notFound)))->toBe($notFound)
+        ->and(remoteMarkedUnavailable())->toBeFalse();
+
+    // The answer is not cached: the prefix list already keeps made-up prefixes away.
+    expect(thrownBy(fn () => remoteIconSets()->find('lucide', ['package'], $notFound)))->toBe($notFound)
+        ->and(requestsTo('/lucide.json'))->toBe(2);
+});
+
+it('reports a remote alias with a missing parent as not found', function () {
+    $icons = remoteIconSets()->find('lucide', ['package', 'orphan'], IconSetNotFoundException::forPrefix('lucide'));
+
+    expect($icons['orphan']['icons'])->toBe([])
+        ->and($icons['orphan']['not_found'])->toBe(['orphan'])
+        ->and($icons['package'])->not->toHaveKey('not_found');
+});
+
+it('logs which set to install after a fetch', function () {
+    $notFound = IconSetNotFoundException::forPrefix('lucide');
+
+    remoteIconSets()->find('lucide', ['package'], $notFound);
+    remoteIconSets()->find('lucide', ['package'], $notFound);
+
+    Log::shouldHaveReceived('warning')->with(
+        'Icon set "lucide" was loaded from https://one.test because no configured source holds it. '
+        .'Install it, for example with composer require iconify-set/lucide.',
+        ['prefix' => 'lucide', 'host' => 'https://one.test'],
+    )->once();
+});
+
+it('fetches a new list and ignores old icons when the hosts change', function () {
+    $notFound = IconSetNotFoundException::forPrefix('lucide');
+    remoteIconSets()->find('lucide', ['package'], $notFound);
+
+    config()->set('iconify-api.remote_fallback.hosts', ['https://two.test']);
+    $this->icons = fn () => Http::response([...lucideBody(), 'icons' => ['package' => ['body' => '<path d="M2 2"/>']]]);
+    fakeRemoteHost('two.test');
+
+    expect(remoteIconSets()->find('lucide', ['package'], $notFound)['package']['icons']['package']['body'])
+        ->toBe('<path d="M2 2"/>');
+
+    Http::assertSentCount(2);
+    Http::assertSent(fn (Request $request) => $request->url() === 'https://two.test/collections');
+    Http::assertSent(fn (Request $request) => $request->url() === 'https://two.test/lucide.json?icons=package');
+});
+
+it('still works when found icons are not cached', function () {
+    config()->set('iconify-api.found_cache_ttl', 0);
+    $notFound = IconSetNotFoundException::forPrefix('lucide');
+
+    expect(remoteIconSets()->find('lucide', ['package'], $notFound)['package'])->not->toHaveKey('not_found')
+        ->and(remoteIconSets()->find('lucide', ['package'], $notFound)['package'])->not->toHaveKey('not_found')
+        ->and(requestsTo('/lucide.json'))->toBe(2)
+        ->and(requestsTo('/collections'))->toBe(1);
+});
+
+it('caches a missing name for the miss ttl', function () {
+    $notFound = IconSetNotFoundException::forPrefix('lucide');
+
+    expect(remoteIconSets()->find('lucide', ['nope'], $notFound)['nope']['not_found'])->toBe(['nope'])
+        ->and(remoteIconSets()->find('lucide', ['nope'], $notFound)['nope']['not_found'])->toBe(['nope'])
+        ->and(requestsTo('/lucide.json'))->toBe(1);
+
+    $this->travel(301)->seconds();
+
+    expect(remoteIconSets()->find('lucide', ['nope'], $notFound)['nope']['not_found'])->toBe(['nope'])
+        ->and(requestsTo('/lucide.json'))->toBe(2);
+});
+
+it('treats an unsafe remote body as not found when reject_unsafe_bodies is on', function () {
+    config()->set('iconify-api.reject_unsafe_bodies', true);
+    $unsafe = ['package' => ['body' => '<script>alert(1)</script>']];
+    $this->icons = fn () => Http::response([...lucideBody(), 'icons' => $unsafe]);
+
+    $icons = remoteIconSets()->find('lucide', ['package'], IconSetNotFoundException::forPrefix('lucide'));
+
+    expect($icons['package']['icons'])->toBe([])
+        ->and($icons['package']['not_found'])->toBe(['package']);
+    Log::shouldHaveReceived('warning')->with('Skipped an icon whose body failed IconBody::isSafe().', [
+        'prefix' => 'lucide',
+        'icon' => 'package',
+    ])->once();
+});
+
+it('refreshes the list after a day and picks up a new prefix', function () {
+    $tabler = ['prefix' => 'tabler', 'icons' => ['home' => ['body' => '<g/>']]];
+    Http::fake(['one.test/tabler.json*' => Http::response($tabler)]);
+    $notFound = IconSetNotFoundException::forPrefix('tabler');
+    remoteIconSets()->find('lucide', ['package'], IconSetNotFoundException::forPrefix('lucide'));
+
+    $this->collections = fn () => Http::response(['lucide' => [], 'tabler' => []]);
+
+    expect(thrownBy(fn () => remoteIconSets()->find('tabler', ['home'], $notFound)))->toBe($notFound)
+        ->and(requestsTo('/collections'))->toBe(1);
+
+    $this->travel(RemoteIconSets::PREFIX_LIST_LIFETIME + 1)->seconds();
+
+    expect(remoteIconSets()->find('tabler', ['home'], $notFound)['home']['icons'])->toBe(['home' => ['body' => '<g/>']])
+        ->and(requestsTo('/collections'))->toBe(2);
+});
+
+it('rethrows without an icon request when no list was ever fetched and the hosts are down', function () {
+    $notFound = IconSetNotFoundException::forPrefix('lucide');
+    $this->collections = fn () => Http::response('', 503);
+
+    expect(thrownBy(fn () => remoteIconSets()->find('lucide', ['package'], $notFound)))->toBe($notFound)
+        ->and(remoteMarkedUnavailable())->toBeTrue()
+        ->and(requestsTo('/lucide.json'))->toBe(0);
+
+    Log::shouldHaveReceived('warning')->with('The remote icon fallback could not reach any host.', [
+        'hosts' => ['https://one.test'],
+        'error' => 'Every remote icon host failed. Last error: HTTP 503 from https://one.test',
+    ])->once();
+
+    // The marker stops the next lookup from asking for the list again.
+    expect(thrownBy(fn () => remoteIconSets()->find('lucide', ['package'], $notFound)))->toBe($notFound);
+    Http::assertSentCount(1);
+});
+
+it('builds the summary from the root-only request on a cache miss', function () {
+    $notFound = IconSetNotFoundException::forPrefix('lucide');
+
+    expect(remoteIconSets()->summary('lucide', $notFound))
+        ->toBe(['prefix' => 'lucide', 'lastModified' => 1700000000, 'width' => 24, 'height' => 24]);
+    Http::assertSent(fn (Request $request) => $request->url() === 'https://one.test/lucide.json?icons=');
+
+    expect(remoteIconSets()->summary('lucide', $notFound))->toHaveKey('width', 24);
+    Http::assertSentCount(2);
+});
+
+it('serves and caches an icon whose name is a number', function () {
+    $notFound = IconSetNotFoundException::forPrefix('lucide');
+    $numbered = ['24' => ['body' => '<g/>'], 'package' => ['body' => '<g/>']];
+    $this->icons = fn () => Http::response([...lucideBody(), 'icons' => $numbered]);
+    remoteIconSets()->find('lucide', ['package'], $notFound);
+
+    $icons = remoteIconSets()->find('lucide', ['package', '24'], $notFound);
+
+    expect(array_keys($icons))->toBe(['package', 24])
+        ->and($icons['24']['icons'])->toBe(['24' => ['body' => '<g/>']])
+        ->and(remoteIconSets()->find('lucide', ['24'], $notFound))->toBe(['24' => $icons['24']])
+        ->and(requestsTo('/lucide.json'))->toBe(2);
+});

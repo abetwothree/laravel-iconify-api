@@ -456,3 +456,56 @@ it('reads not_found_cache_ttl on every write, not once when the repository is bu
 
     expect(cachedKeys())->toHaveCount(1);
 });
+
+it('stores the remote prefix list forever and reads a malformed one as missing', function () {
+    config()->set('iconify-api.cache_store', 'array');
+    $repo = new CacheRepository;
+
+    $repo->setRemotePrefixList('abc123', ['lucide', 'mdi'], 1700000000);
+
+    expect(cachedKeys())->toBe(['iconify-icons:remote:abc123:prefixes'])
+        ->and($repo->getRemotePrefixList('other'))->toBeNull();
+
+    test()->travel(10)->years();
+
+    expect($repo->getRemotePrefixList('abc123'))->toBe(['prefixes' => ['lucide', 'mdi'], 'refresh_after' => 1700000000]);
+
+    $malformed = [
+        'not an array' => 'lucide',
+        'no refresh time' => ['prefixes' => ['lucide']],
+        'no prefixes' => ['refresh_after' => 1],
+        'string refresh time' => ['prefixes' => ['lucide'], 'refresh_after' => '1'],
+        'prefixes not an array' => ['prefixes' => 'lucide', 'refresh_after' => 1],
+        'prefixes not a list' => ['prefixes' => ['a' => 'lucide'], 'refresh_after' => 1],
+        'non-string prefix' => ['prefixes' => ['lucide', 1], 'refresh_after' => 1],
+    ];
+
+    foreach ($malformed as $label => $value) {
+        Cache::store('array')->forever('iconify-icons:remote:abc123:prefixes', $value);
+
+        expect($repo->getRemotePrefixList('abc123'))->toBeNull($label);
+    }
+});
+
+it('keeps the outage marker for the miss ttl, or 60 seconds when that is zero', function (int $missTtl, int $lifetime) {
+    config()->set('iconify-api.cache_store', 'array');
+    config()->set('iconify-api.not_found_cache_ttl', $missTtl);
+    test()->freezeSecond();
+    $repo = new CacheRepository;
+
+    $repo->markRemoteHostsUnavailable('abc123');
+
+    expect($repo->remoteHostsUnavailable('abc123'))->toBeTrue()
+        ->and($repo->remoteHostsUnavailable('other'))->toBeFalse()
+        ->and(cachedKeys())->toBe(['iconify-icons:remote:abc123:unavailable']);
+
+    test()->travel($lifetime - 1)->seconds();
+    expect($repo->remoteHostsUnavailable('abc123'))->toBeTrue();
+
+    test()->travel(1)->seconds();
+    expect($repo->remoteHostsUnavailable('abc123'))->toBeFalse();
+})->with([
+    'miss ttl' => [300, 300],
+    'zero miss ttl' => [0, 60],
+    'negative miss ttl' => [-5, 60],
+]);

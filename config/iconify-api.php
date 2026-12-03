@@ -178,8 +178,11 @@ return [
     | and for icon set metadata keys look like
     | {cache-prefix}:{icon-set-prefix}:{token}:meta:{info|summary}
     | The token comes from the set's source and installed
-    | version, so an updated set never serves an old entry. While
-    | `reject_unsafe_bodies` is on, {shape-version} is `2s`.
+    | version, so an updated set never serves an old entry. For a set
+    | loaded by the remote fallback, it comes from `hosts` instead, which
+    | also keys the fallback's own prefix list and outage marker at
+    | {cache-prefix}:remote:{token}:{prefixes|unavailable}
+    | While `reject_unsafe_bodies` is on, {shape-version} is `2s`.
     |
     */
 
