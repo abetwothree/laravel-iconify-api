@@ -93,7 +93,7 @@ it('fetches a listed set and caches its icons and summary', function () {
         ->and((new CacheRepository)->getIconSetInfoSummary($set)?->toArray())
         ->toBe(['prefix' => 'lucide', 'lastModified' => 1700000000, 'width' => 24, 'height' => 24]);
 
-    expect(remoteIconSets()->find('lucide', ['package', 'pkg'], $notFound))->toEqual($icons);
+    expect(remoteIconSets()->find('lucide', ['package', 'pkg'], $notFound)->toArray())->toBe($icons->toArray());
     Http::assertSentCount(2);
 });
 
@@ -384,7 +384,7 @@ it('lists an uncached name as not found beside a cached one when every host fail
     ])->once();
 
     // While the marker is set, the same batch answers the same way without a request.
-    expect(remoteIconSets()->find('lucide', ['package', 'pkg'], $notFound))->toEqual($icons)
+    expect(remoteIconSets()->find('lucide', ['package', 'pkg'], $notFound)->toArray())->toBe($icons->toArray())
         ->and(requestsTo('/lucide.json'))->toBe(2);
 });
 

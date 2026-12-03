@@ -35,7 +35,7 @@ it('covers cache repository traits getters and setters', function () {
     $summary = new IconSetSummary('mdi', lastModified: 1);
 
     $repo->setIconSetInfoSummary($set, $summary);
-    expect($repo->getIconSetInfoSummary($set))->toEqual($summary);
+    expect($repo->getIconSetInfoSummary($set)?->toArray())->toBe($summary->toArray());
 
     Cache::store('array')->put('iconify-icons:mdi:'.$set->cacheToken().':meta:summary', 'not-array');
     expect($repo->getIconSetInfoSummary($set))->toBeNull();
@@ -266,7 +266,7 @@ it('hashes icon set metadata keys the store prefix would push past the cache key
         'iconify-icons:h:'.hash('sha256', $written.'summary'),
     ])
         ->and($repo->getIconSetInfo($set)?->toArray())->toBe(['name' => 'Hand-authored', 'prefix' => 'hand'])
-        ->and($repo->getIconSetInfoSummary($set))->toEqual(new IconSetSummary('hand', provider: 'authored'));
+        ->and($repo->getIconSetInfoSummary($set)?->toArray())->toBe((new IconSetSummary('hand', provider: 'authored'))->toArray());
 
     foreach (cachedKeys('prefixed') as $key) {
         expect(strlen(str_repeat('p', 60).$key))->toBeLessThanOrEqual(250);
