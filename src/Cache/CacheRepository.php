@@ -49,6 +49,14 @@ class CacheRepository
     }
 
     /**
+     * Seconds a "not found" entry lives for, where 0 means do not cache. Read per call, like foundTtl().
+     */
+    protected function notFoundTtl(): int
+    {
+        return $this->ttlSeconds('iconify-api.not_found_cache_ttl', 300);
+    }
+
+    /**
      * Reads a TTL setting as whole seconds, never below zero. A non-integer value throws.
      */
     protected function ttlSeconds(string $key, int $default): int

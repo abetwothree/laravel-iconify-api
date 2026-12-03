@@ -82,7 +82,7 @@ trait CachesRemoteState
      */
     public function remoteOutageSeconds(): int
     {
-        $missTtl = $this->ttlSeconds('iconify-api.not_found_cache_ttl', 300);
+        $missTtl = $this->notFoundTtl();
 
         return $missTtl > 0 ? $missTtl : self::REMOTE_OUTAGE_FLOOR_SECONDS;
     }

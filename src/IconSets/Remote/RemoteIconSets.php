@@ -17,6 +17,8 @@ use Illuminate\Support\Facades\Log;
  * @phpstan-import-type TIconData from IconFinderContract
  * @phpstan-import-type TIconSetData from IconFinderContract
  * @phpstan-import-type TIconSetInfoSummary from IconSetInfoSummaryFinderContract
+ *
+ * @phpstan-type TRemoteFetch = array{data: TIconSetData, summary: TIconSetInfoSummary}
  */
 class RemoteIconSets
 {
@@ -24,6 +26,13 @@ class RemoteIconSets
      * Seconds a fetched prefix list is used before the hosts are asked for it again.
      */
     public const PREFIX_LIST_LIFETIME = 86400;
+
+    /**
+     * Summaries built from this instance's fetches, keyed by prefix, so a request never fetches a set's root twice.
+     *
+     * @var array<array-key, TIconSetInfoSummary>
+     */
+    protected array $summaries = [];
 
     /**
      * Takes the fallback settings, the client that reaches the hosts, the cache, and the finder that reads set data.
@@ -38,12 +47,12 @@ class RemoteIconSets
     /**
      * Finds icons of a set that no configured source holds, from the remote cache first, then the hosts.
      *
-     * Every path that cannot serve icons rethrows the caller's exception, so a missing set fails as it always has.
+     * When nothing requested is cached and the hosts cannot serve it, rethrows the caller's exception unchanged.
      *
      * @param  array<int, string>  $icons
      * @return array<string, TIconData>
      *
-     * @throws IconSetNotFoundException When the prefix is unsafe or unlisted, or the hosts are down or lack the set.
+     * @throws IconSetNotFoundException When the prefix is unsafe, or no name is cached and none can be fetched.
      */
     public function find(string $prefix, array $icons, IconSetNotFoundException $notFound): array
     {
@@ -58,20 +67,30 @@ class RemoteIconSets
             return $cached['found'];
         }
 
-        $data = $this->fetch($prefix, array_values($cached['not_found']), $notFound);
-        $fetched = $this->iconFinder->findInData($prefix, $data, $cached['not_found']);
+        $fetched = $this->fetch($prefix, array_values($cached['not_found']));
+
+        if ($fetched === null) {
+            if ($cached['found'] === []) {
+                throw $notFound;
+            }
+
+            // An outage must not take down icons already served, so the rest of the batch reads as missing, uncached.
+            return array_replace($cached['found'], $this->unfetched($cached['not_found']));
+        }
+
+        $found = $this->iconFinder->findInData($prefix, $fetched['data'], $cached['not_found']);
 
         // Keyed by the requested names: PHP turns an icon named `24` into an int key, which setIcon() would reject.
         foreach ($cached['not_found'] as $icon) {
-            $this->cache->setIcon($set, $icon, $fetched[$icon]);
+            $this->cache->setIcon($set, $icon, $found[$icon]);
         }
 
         // array_merge() would renumber those int keys.
-        return array_replace($cached['found'], $fetched);
+        return array_replace($cached['found'], $found);
     }
 
     /**
-     * Reads the root summary of a set that no configured source holds, from the remote cache first, then the hosts.
+     * Reads the root summary of a set that no configured source holds, from this request, the cache, then the hosts.
      *
      * @return TIconSetInfoSummary
      *
@@ -83,6 +102,10 @@ class RemoteIconSets
             throw $notFound;
         }
 
+        if (isset($this->summaries[$prefix])) {
+            return $this->summaries[$prefix];
+        }
+
         $cached = $this->cache->getIconSetInfoSummary($this->config->iconSet($prefix));
 
         if ($cached !== null) {
@@ -90,24 +113,30 @@ class RemoteIconSets
         }
 
         // A request for no names returns only the set's root, which is all a summary needs.
-        return IconSetInfoSummaryFinder::summarize($prefix, $this->fetch($prefix, [], $notFound));
+        $fetched = $this->fetch($prefix, []);
+
+        if ($fetched === null) {
+            throw $notFound;
+        }
+
+        return $fetched['summary'];
     }
 
     /**
-     * Fetches names from the hosts when the prefix list and the outage marker allow it, and caches the set's summary.
+     * Fetches names from the hosts when the outage marker and the prefix list allow it, or returns null.
+     *
+     * The set's summary from the same response is cached and remembered for summary().
      *
      * @param  list<string>  $names
-     * @return TIconSetData
-     *
-     * @throws IconSetNotFoundException When the prefix is unlisted, or the hosts are down or lack the set.
+     * @return TRemoteFetch|null
      */
-    protected function fetch(string $prefix, array $names, IconSetNotFoundException $notFound): array
+    protected function fetch(string $prefix, array $names): ?array
     {
         $hostsToken = $this->config->hostsToken();
-        $unavailable = $this->cache->remoteHostsUnavailable($hostsToken);
 
-        if (! in_array($prefix, $this->listedPrefixes($hostsToken, $unavailable, $notFound), true) || $unavailable) {
-            throw $notFound;
+        if ($this->cache->remoteHostsUnavailable($hostsToken)
+            || ! in_array($prefix, $this->listedPrefixes($hostsToken), true)) {
+            return null;
         }
 
         try {
@@ -116,18 +145,17 @@ class RemoteIconSets
             $this->cache->markRemoteHostsUnavailable($hostsToken);
             $this->logUnreachable($e);
 
-            throw $notFound;
+            return null;
         }
 
         // Not cached: the prefix list already keeps made-up prefixes away from the hosts.
         if ($result === null) {
-            throw $notFound;
+            return null;
         }
 
-        $this->cache->setIconSetInfoSummary(
-            $this->config->iconSet($prefix),
-            IconSetInfoSummaryFinder::summarize($prefix, $result['data']),
-        );
+        $summary = IconSetInfoSummaryFinder::summarize($prefix, $result['data']);
+        $this->summaries[$prefix] = $summary;
+        $this->cache->setIconSetInfoSummary($this->config->iconSet($prefix), $summary);
 
         Log::warning(
             "Icon set \"{$prefix}\" was loaded from {$result['host']} because no configured source holds it. "
@@ -135,25 +163,23 @@ class RemoteIconSets
             ['prefix' => $prefix, 'host' => $result['host']],
         );
 
-        return $result['data'];
+        return ['data' => $result['data'], 'summary' => $summary];
     }
 
     /**
-     * Lists the prefixes the hosts serve, fetching the list when none is cached or it is due and the hosts are up.
+     * Lists the prefixes the hosts serve, fetching the list when none is cached or the cached one is due.
      *
      * A failed refresh keeps the old list and retries after the outage window, without marking the hosts down.
      *
      * @return list<string>
-     *
-     * @throws IconSetNotFoundException When no list was ever fetched and every host fails.
      */
-    protected function listedPrefixes(string $hostsToken, bool $unavailable, IconSetNotFoundException $notFound): array
+    protected function listedPrefixes(string $hostsToken): array
     {
         $list = $this->cache->getRemotePrefixList($hostsToken);
         $now = now()->getTimestamp();
 
-        if ($unavailable || ($list !== null && $list['refresh_after'] > $now)) {
-            return $list['prefixes'] ?? [];
+        if ($list !== null && $list['refresh_after'] > $now) {
+            return $list['prefixes'];
         }
 
         try {
@@ -164,7 +190,7 @@ class RemoteIconSets
             if ($list === null) {
                 $this->cache->markRemoteHostsUnavailable($hostsToken);
 
-                throw $notFound;
+                return [];
             }
 
             $retryAt = $now + $this->cache->remoteOutageSeconds();
@@ -176,6 +202,23 @@ class RemoteIconSets
         $this->cache->setRemotePrefixList($hostsToken, $prefixes, $now + self::PREFIX_LIST_LIFETIME);
 
         return $prefixes;
+    }
+
+    /**
+     * Builds a not-found entry for each name the hosts could not be asked for.
+     *
+     * @param  array<int, string>  $icons
+     * @return array<string, TIconData>
+     */
+    protected function unfetched(array $icons): array
+    {
+        $entries = [];
+
+        foreach ($icons as $icon) {
+            $entries[$icon] = ['icons' => [], 'aliases' => [], 'not_found' => [$icon]];
+        }
+
+        return $entries;
     }
 
     /**
