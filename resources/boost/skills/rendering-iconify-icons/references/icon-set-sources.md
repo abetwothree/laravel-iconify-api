@@ -129,7 +129,7 @@ API, cached, and served by `icon()`, the facade, `<x-icon>` and the `/iconify/ap
   `timeout` is a finite number of seconds per host.
 - It applies only to a prefix that no source holds and that a host lists at `{host}/collections`. A made-up prefix
   sends no icon request. It can cause only the `/collections` list refresh: daily, or every `not_found_cache_ttl`
-  seconds while that request fails. An icon missing from an installed set never goes remote.
+  seconds (60 when that is `0`) while that request fails. An icon missing from an installed set never goes remote.
 - Only the prefix and icon names leave the server.
 - It needs a cache. `cache_store` of `''` turns it off. An `array` store or `found_cache_ttl` of `0` works but
   fetches far more often.
