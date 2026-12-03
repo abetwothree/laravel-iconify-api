@@ -8,6 +8,7 @@ use AbeTwoThree\LaravelIconifyApi\Cache\Concerns\BoundsCacheKeys;
 use AbeTwoThree\LaravelIconifyApi\Cache\Concerns\CacheIconSetInfo;
 use AbeTwoThree\LaravelIconifyApi\Cache\Concerns\CacheIconSetInfoSummary;
 use AbeTwoThree\LaravelIconifyApi\Cache\Concerns\CachesIcons;
+use AbeTwoThree\LaravelIconifyApi\Cache\Concerns\CachesRemoteState;
 use AbeTwoThree\LaravelIconifyApi\Facades\LaravelIconifyApi;
 use Illuminate\Support\Facades\Cache;
 
@@ -17,6 +18,7 @@ class CacheRepository
     use CacheIconSetInfo;
     use CacheIconSetInfoSummary;
     use CachesIcons;
+    use CachesRemoteState;
 
     protected string $cachePrefix;
 
@@ -44,6 +46,14 @@ class CacheRepository
         }
 
         return $this->ttlSeconds('iconify-api.found_cache_ttl', 2592000);
+    }
+
+    /**
+     * Seconds a "not found" entry lives for, where 0 means do not cache. Read per call, like foundTtl().
+     */
+    protected function notFoundTtl(): int
+    {
+        return $this->ttlSeconds('iconify-api.not_found_cache_ttl', 300);
     }
 
     /**

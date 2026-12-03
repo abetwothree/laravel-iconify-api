@@ -11,4 +11,7 @@ enum IconSetLayout: string
 
     /** One `{prefix}.json` file holding both the icons and the info. */
     case Combined = 'combined';
+
+    /** Fetched from a remote Iconify API; it has no files. */
+    case Remote = 'remote';
 }

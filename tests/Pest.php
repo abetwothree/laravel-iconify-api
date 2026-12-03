@@ -11,6 +11,7 @@ use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Http;
 
 uses(TestCase::class)->afterEach(fn () => removeTemporaryDirectories())->in(__DIR__);
 
@@ -199,6 +200,28 @@ function temporaryDirectories(?string $add = null, bool $reset = false): array
     }
 
     return $directories;
+}
+
+/**
+ * Runs the callback and returns what it threw, failing the test when it throws nothing.
+ */
+function thrownBy(Closure $callback): Throwable
+{
+    try {
+        $callback();
+    } catch (Throwable $e) {
+        return $e;
+    }
+
+    test()->fail('Expected an exception.');
+}
+
+/**
+ * Counts the recorded requests whose URL contains the given text.
+ */
+function requestsTo(string $needle): int
+{
+    return collect(Http::recorded())->filter(fn (array $pair) => str_contains($pair[0]->url(), $needle))->count();
 }
 
 /**

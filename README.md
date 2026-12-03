@@ -266,6 +266,8 @@ The first two rows produce no exception and no log entry. The last row also cove
 
 To fix the last row, install the set, for example with `composer require iconify-set/{prefix}` or `npm install @iconify-json/{prefix}`. If your `sources` read from other folders, put the set where they look (see [Icon set sources](#icon-set-sources)). The failed lookup is not cached, so the icon renders on the next request.
 
+With the [remote fallback](#remote-fallback) on, a prefix that no source holds may load from an Iconify API instead of failing. An icon missing from an installed set (first row) never goes remote.
+
 ### Naming and collision safety
 
 Composer loads every dependency's `files` before your app's own, so the package's global `icon()` exists first.
@@ -435,6 +437,67 @@ A prefix may hold any character except those that could point outside a source's
 
 The package treats a rejected prefix as a set that does not exist, and checks it before any source sees it, so a custom source never receives one. It does not apply Iconify's own name pattern, so a hand-made set may use a prefix such as `myIcons` or `my_icons`.
 
+### Remote fallback
+
+Apps that render icon names from data, such as a CMS field, cannot always install every set in advance. With the remote fallback on, a set that no source holds is fetched from an Iconify API on the server, cached, and served like an installed set. That covers `icon()`, the facade, `<x-icon>`, `/iconify/api/{prefix}.json` and `/iconify/api/{prefix}/icons.json`. The browser still talks only to your app.
+
+It is off by default. With it off, the package sends no outbound request. Turn it on with `ICONIFY_API_REMOTE_FALLBACK=true`, or in the published config:
+
+```php
+'remote_fallback' => [
+    'enabled' => env('ICONIFY_API_REMOTE_FALLBACK', false),
+    'hosts' => ['https://api.iconify.design', 'https://api2.iconify.design'],
+    'timeout' => 2,
+],
+```
+
+- `enabled` is read as a strict boolean, so the env value must be `true` or `false`. `1` throws an `InvalidArgumentException`.
+- `hosts` must be a non-empty list of `http` or `https` base URLs. A base URL may include a path, such as `https://example.com/iconify`, but no credentials, query or fragment. List a self-hosted Iconify API here to use it instead. Every entry must serve the same icon data, for example mirrors of one Iconify API, because a request can fail over to any of them.
+- `timeout` is the seconds each host gets to answer. It must be a finite number above 0.
+- `php artisan about` shows the state in its `Remote fallback` row: `off`, `off (no cache store)`, `on:` followed by the hosts, or the config error.
+
+Installing the set is still the better fix: `composer require iconify-set/{prefix}`. The fallback is for sets you cannot know in advance.
+
+#### Which sets go remote
+
+Only a prefix that no source holds, and that a host lists at `{host}/collections`. A made-up prefix sends no icon request and fails as it does without the fallback. The only request it can cause is the `/collections` request that refreshes the prefix list: once a day, or every `not_found_cache_ttl` seconds (60 when that is `0`) while that request keeps failing. An icon missing from an installed set never goes remote. `/iconify/api/collections`, `/iconify/api/collection` and `LaravelIconifyApi::prefixes()` stay local and never list remote sets.
+
+#### What leaves your server
+
+The set prefix and the icon names, as `GET {host}/{prefix}.json?icons=...` and `GET {host}/collections`, with the `User-Agent` `laravel-iconify-api`. The package does not follow redirects. It tries the hosts in order, each with `timeout`, and does not retry: the next host is the retry. Hosts come only from config, so request input cannot choose a destination.
+
+#### Remote caching
+
+The package caches remote icons and the set summary under a token built from the `hosts` list, so changing `hosts` starts fresh. Found icons live for `found_cache_ttl` and misses for `not_found_cache_ttl`. The package refreshes the list of remote prefixes every 24 hours.
+
+A remote token has no set version. A redrawn icon on Iconify appears after `found_cache_ttl`, or after `php artisan cache:clear`. When you install the set later, it moves to a local source, and the package never reads its remote entries again.
+
+The fallback needs a cache. With `cache_store` set to `''` it stays off, and `php artisan about` says `off (no cache store)`. An `array` store, or `found_cache_ttl` of `0`, works but fetches far more often.
+
+#### Outages
+
+- A host counts as failed on a connection error, a timeout, any other HTTP client error, a status other than 200, a redirect, or a 200 body that is oversized, not JSON or malformed. The package then tries the next host.
+- A 404 for a set's icons is not a failure. It means the host does not have that set, so the package tries no other host and the set fails as it does without the fallback.
+- Cached remote icons keep serving.
+- When every host fails, the package stops sending requests for `not_found_cache_ttl` seconds, or 60 when that is `0`.
+- A failed refresh of the prefix list keeps the last good list.
+- In an API batch that mixes cached and new names during an outage, the response serves the cached ones and lists the new ones under `not_found`, uncached.
+- An outage is never cached as "this icon does not exist".
+
+#### Logs
+
+Each remote fetch logs a warning:
+
+```text
+Icon set "{prefix}" was loaded from {host} because no configured source holds it. Install it, for example with composer require iconify-set/{prefix}.
+```
+
+When every host fails, it logs `The remote icon fallback could not reach any host.` Install the sets the first warning names.
+
+#### Protect the API when you turn it on
+
+An invented icon name on a real remote prefix costs one or more outbound requests per uncached API call, because a batch splits when its URL would pass 500 bytes. Add Laravel's `throttle` middleware to `api_middleware` in the config, for example `'throttle:60,1'`. Remote bodies are third-party content, so also turn on [`reject_unsafe_bodies`](#skipping-unsafe-icons-automatically).
+
 ## Advanced configuration
 
 To configure the package, publish its config file:
@@ -457,7 +520,7 @@ php artisan view:clear
 
 This package caches icon data through Laravel's cache as icons are requested, so the cache holds only the icons your application uses. Set `cache_store` in `config/iconify-api.php` to pick a store, or leave it unset to use your default.
 
-Cache keys follow the installed icon set. Each key carries a short token derived from the set's source and version, so `npm update`, a Composer update, or a move from npm to Composer reads fresh entries and a redrawn icon never serves its old body. You do not need `php artisan cache:clear` after updating an icon set. For a set read from a `path` source, which has no package version, the token follows the modification times of the set's `icons.json` and `info.json` (or of the single `{prefix}.json` file) and where that file is. Two folders that serve one prefix never share entries. The times count to the second, so two redraws within one second keep the same token. If you edit a set again within the second it was cached, run `php artisan cache:clear`.
+Cache keys follow the installed icon set. Each key carries a short token derived from the set's source and version (for a set loaded by the [remote fallback](#remote-fallback), from the `hosts` list), so `npm update`, a Composer update, or a move from npm to Composer reads fresh entries and a redrawn icon never serves its old body. You do not need `php artisan cache:clear` after updating an icon set. For a set read from a `path` source, which has no package version, the token follows the modification times of the set's `icons.json` and `info.json` (or of the single `{prefix}.json` file) and where that file is. Two folders that serve one prefix never share entries. The times count to the second, so two redraws within one second keep the same token. If you edit a set again within the second it was cached, run `php artisan cache:clear`.
 
 Found icons, icon set info and icon set summaries expire after 30 days (`2592000` seconds), which lets entries of old versions age out. Change that with `found_cache_ttl`, set it to `null` to keep them forever, or set it to `0` to skip caching them.
 
@@ -598,7 +661,7 @@ The package now treats a prefix that is empty, is a lone `.`, or holds `/`, `\`,
 
 The API routes answered `500` for an icon set that is not installed, so every request for a made-up set reached your error tracker. They now answer `404` with `{"error": "Could not find the icons file for the set: {prefix}"}`, the shape of their other errors.
 
-`icon()`, `<x-icon>` and the facade still throw. The exception is now an `AbeTwoThree\LaravelIconifyApi\IconSets\IconSetNotFoundException`, with the same message. It extends `RuntimeException`, so code that catches `Exception` still catches it.
+`icon()`, `<x-icon>` and the facade still throw, unless you turn on the opt-in [remote fallback](#remote-fallback). The exception is now an `AbeTwoThree\LaravelIconifyApi\IconSets\IconSetNotFoundException`, with the same message. It extends `RuntimeException`, so code that catches `Exception` still catches it.
 
 ### Removed and changed extension points
 
@@ -630,8 +693,9 @@ Nothing here needs action.
 - The `composer-icon-sets` and `composer-collection` sources read icon sets from Composer packages. See [Icon set sources](#icon-set-sources).
 - `icon()`, the namespaced function, the facade, `IconSvgRenderer::render()` and `<x-icon>` take a string-backed enum case as well as a string. If your own wrapper (see [Using a different helper name](#using-a-different-helper-name)) types `$name` as `string`, widen it to `string|BackedEnum` to pass enums through.
 - Cache keys follow the installed version of each icon set, so updating a set needs no `cache:clear`. See [Icon caching](#icon-caching).
+- The opt-in remote fallback fetches icon sets that no source holds from an Iconify API, so a name from a set you did not install can still render. An unlisted prefix, or an uncached icon during an outage, still fails. See [Remote fallback](#remote-fallback).
 - A class implementing `IconSetSource` can supply icon sets from anywhere. See [Custom sources](#custom-sources).
-- `php artisan about` has an `Iconify` section that lists the package version, the cache store and each source with its prefix count.
+- `php artisan about` has an `Iconify` section that lists the package version, the cache store, each source with its prefix count and the state of the remote fallback.
 
 ## Upgrading to 1.6
 

@@ -14,6 +14,8 @@ use AbeTwoThree\LaravelIconifyApi\Icons\IconSetInfoFinder;
 use AbeTwoThree\LaravelIconifyApi\Icons\IconSetInfoFinderCached;
 use AbeTwoThree\LaravelIconifyApi\Icons\IconSetInfoSummaryFinder;
 use AbeTwoThree\LaravelIconifyApi\Icons\IconSetInfoSummaryFinderCached;
+use AbeTwoThree\LaravelIconifyApi\Icons\RemoteFallbackIconFinder;
+use AbeTwoThree\LaravelIconifyApi\Icons\RemoteFallbackIconSetInfoSummaryFinder;
 use AbeTwoThree\LaravelIconifyApi\Icons\Support\IconifySvgBuilder;
 use AbeTwoThree\LaravelIconifyApi\Icons\Support\SvgIdReplacer;
 use AbeTwoThree\LaravelIconifyApi\IconSets\ComposerInstalledPackages;
@@ -21,6 +23,8 @@ use AbeTwoThree\LaravelIconifyApi\IconSets\Contracts\IconSetResolver as IconSetR
 use AbeTwoThree\LaravelIconifyApi\IconSets\Contracts\InstalledPackages as InstalledPackagesContract;
 use AbeTwoThree\LaravelIconifyApi\IconSets\IconSetResolver;
 use AbeTwoThree\LaravelIconifyApi\IconSets\IconSetSourceFactory;
+use AbeTwoThree\LaravelIconifyApi\IconSets\Remote\RemoteFallbackConfig;
+use AbeTwoThree\LaravelIconifyApi\IconSets\Remote\RemoteIconSets;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Foundation\Console\AboutCommand;
 use Illuminate\Support\Facades\Blade;
@@ -174,6 +178,7 @@ class LaravelIconifyApiServiceProvider extends PackageServiceProvider
                 ->prettyVersion('abetwothree/laravel-iconify-api') ?? 'unknown',
             'Cache store' => LaravelIconifyApi::cacheStore(),
             'Sources' => $this->describeSources(),
+            'Remote fallback' => $this->describeRemoteFallback(),
         ]);
     }
 
@@ -202,12 +207,36 @@ class LaravelIconifyApiServiceProvider extends PackageServiceProvider
     }
 
     /**
+     * Says whether the remote fallback is on and which hosts it uses, or the config error.
+     */
+    protected function describeRemoteFallback(): string
+    {
+        try {
+            $fallback = $this->app->make(RemoteFallbackConfig::class);
+        } catch (InvalidArgumentException $exception) {
+            return $exception->getMessage();
+        }
+
+        if (! $fallback->enabled) {
+            return 'off';
+        }
+
+        return $fallback->active() ? 'on: '.implode(', ', $fallback->hosts) : 'off (no cache store)';
+    }
+
+    /**
      * Bind the package services, so they exist even while the package is disabled.
      */
     protected function registerServicesBindings(): void
     {
         $this->app->bind(InstalledPackagesContract::class, ComposerInstalledPackages::class);
         $this->app->scoped(IconSetResolverContract::class, IconSetResolver::class);
+
+        // Not shared: every resolve reads the current config.
+        $this->app->bind(RemoteFallbackConfig::class, fn (): RemoteFallbackConfig => RemoteFallbackConfig::fromConfig());
+
+        // Scoped, not a singleton: its summary memo lets the API root reuse one fetch within a request only.
+        $this->app->scoped(RemoteIconSets::class);
 
         // Iconify keeps its id counter for the lifetime of the page (packages/utils/src/svg/id.ts:23).
         // scoped() gives SvgIdReplacer one counter per request, so a long-lived Octane worker
@@ -217,8 +246,13 @@ class LaravelIconifyApiServiceProvider extends PackageServiceProvider
 
         // The cache store is read when a finder is resolved, not captured at register
         // time, so a config change after boot still picks the right implementation.
-        $this->bindFinder(IconFinderContract::class, IconFinderCached::class, IconFinder::class);
-        $this->bindFinder(IconSetInfoSummaryFinderContract::class, IconSetInfoSummaryFinderCached::class, IconSetInfoSummaryFinder::class);
+        $this->bindFinder(IconFinderContract::class, IconFinderCached::class, IconFinder::class, RemoteFallbackIconFinder::class);
+        $this->bindFinder(
+            IconSetInfoSummaryFinderContract::class,
+            IconSetInfoSummaryFinderCached::class,
+            IconSetInfoSummaryFinder::class,
+            RemoteFallbackIconSetInfoSummaryFinder::class,
+        );
         $this->bindFinder(IconSetInfoFinderContract::class, IconSetInfoFinderCached::class, IconSetInfoFinder::class);
     }
 
@@ -258,14 +292,23 @@ class LaravelIconifyApiServiceProvider extends PackageServiceProvider
     /**
      * Bind a finder contract to its cached or plain class, chosen when it is resolved.
      *
+     * When a remote decorator is given and the fallback is active, the chosen finder is wrapped in it.
+     *
      * @param  class-string  $contract
      * @param  class-string  $cached
      * @param  class-string  $plain
+     * @param  class-string|null  $remote
      */
-    protected function bindFinder(string $contract, string $cached, string $plain): void
+    protected function bindFinder(string $contract, string $cached, string $plain, ?string $remote = null): void
     {
-        $this->app->bind($contract, fn (Application $app) => $app->make(
-            LaravelIconifyApi::cacheStore() !== '' ? $cached : $plain
-        ));
+        $this->app->bind($contract, function (Application $app) use ($cached, $plain, $remote) {
+            $finder = $app->make(LaravelIconifyApi::cacheStore() !== '' ? $cached : $plain);
+
+            if ($remote === null || ! $app->make(RemoteFallbackConfig::class)->active()) {
+                return $finder;
+            }
+
+            return $app->make($remote, ['inner' => $finder]);
+        });
     }
 }

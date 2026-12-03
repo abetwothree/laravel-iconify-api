@@ -68,6 +68,28 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Remote fallback
+    |--------------------------------------------------------------------------
+    | Off by default. When true, a set that no source holds is fetched from
+    | the first of `hosts` that answers, then cached and served like a local
+    | set. Only the set prefix and the icon names leave the app. It needs a
+    | cache store. `timeout` is the seconds each host gets to answer. A host
+    | that errors or sends an unusable answer is skipped for the next one.
+    | Every host must serve the same icon data, as mirrors of one API do.
+    |
+    */
+
+    'remote_fallback' => [
+        'enabled' => env('ICONIFY_API_REMOTE_FALLBACK', false),
+        'hosts' => [
+            'https://api.iconify.design',
+            'https://api2.iconify.design',
+        ],
+        'timeout' => 2,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Reject unsafe icon bodies
     |--------------------------------------------------------------------------
     | When true, the package treats an icon whose body fails
@@ -158,8 +180,11 @@ return [
     | and for icon set metadata keys look like
     | {cache-prefix}:{icon-set-prefix}:{token}:meta:{info|summary}
     | The token comes from the set's source and installed
-    | version, so an updated set never serves an old entry. While
-    | `reject_unsafe_bodies` is on, {shape-version} is `2s`.
+    | version, so an updated set never serves an old entry. For a set
+    | loaded by the remote fallback, it comes from `hosts` instead, and
+    | the fallback keeps its prefix list and outage marker under
+    | {cache-prefix}:remote:{token}:{prefixes|unavailable}.
+    | While `reject_unsafe_bodies` is on, {shape-version} is `2s`.
     |
     */
 

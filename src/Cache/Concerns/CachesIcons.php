@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Cache;
 
 /**
  * @phpstan-import-type TIconData from IconFinderContract
+ * @phpstan-import-type TFoundIcons from IconFinderContract
  */
 trait CachesIcons
 {
@@ -31,7 +32,7 @@ trait CachesIcons
 
     /**
      * @param  array<int,string>  $icons
-     * @return array{found: array<string, TIconData>, not_found: array<int, string>}
+     * @return array{found: TFoundIcons, not_found: array<int, string>}
      */
     public function getIcons(IconSet $set, array $icons): array
     {
@@ -61,7 +62,8 @@ trait CachesIcons
      *
      * A hit is immutable for as long as the *installed version* of the icon set is. The key
      * carries the set's token, so an upgrade or a change of source reads a fresh entry and
-     * the old one ages out after `found_cache_ttl`.
+     * the old one ages out after `found_cache_ttl`. A remote set's token has no version, so
+     * an icon redrawn upstream shows once its hit expires.
      *
      * A miss expires: `IconFinder::find()` returns an entry for every requested name,
      * so a request can mint one per name it invents and nothing here calls `forget()`.
@@ -74,7 +76,7 @@ trait CachesIcons
         $key = $this->iconKey($set, $icon);
 
         if (($iconData['not_found'] ?? []) !== []) {
-            $notFoundTtl = $this->ttlSeconds('iconify-api.not_found_cache_ttl', 300);
+            $notFoundTtl = $this->notFoundTtl();
 
             if ($notFoundTtl > 0) {
                 Cache::store($this->store)->put($key, $iconData, $notFoundTtl);

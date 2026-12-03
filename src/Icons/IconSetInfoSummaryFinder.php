@@ -33,14 +33,14 @@ class IconSetInfoSummaryFinder implements IconSetInfoSummaryFinderContract
         protected IconSetResolverContract $resolver
     ) {}
 
-    /** {@inheritDoc} */
-    public function find(string $prefix): array
+    /**
+     * Builds the icon set summary from icon set data already decoded in memory.
+     *
+     * @param  TIconSetData  $content
+     * @return TIconSetInfoSummary
+     */
+    public static function summarize(string $prefix, array $content): array
     {
-        $file = $this->resolver->resolve($prefix)->iconsFile;
-
-        /** @var TIconSetData $content */
-        $content = json_decode((string) file_get_contents($file), true);
-
         // A hand-authored set may leave out either key. Upstream drops a missing prefix; falling back to the
         // requested one is this package's choice. lastModified is copied only when truthy, as upstream does.
         /** @var TIconSetInfoSummary $data */
@@ -58,8 +58,17 @@ class IconSetInfoSummaryFinder implements IconSetInfoSummaryFinderContract
             }
         }
 
-        unset($content);
-
         return $data;
+    }
+
+    /** {@inheritDoc} */
+    public function find(string $prefix): array
+    {
+        $file = $this->resolver->resolve($prefix)->iconsFile;
+
+        /** @var TIconSetData $content */
+        $content = json_decode((string) file_get_contents($file), true);
+
+        return self::summarize($prefix, $content);
     }
 }

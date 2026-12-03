@@ -108,6 +108,9 @@ prefix is mistyped (`heroicon:clock`). Install the set as described above. If `s
 failed lookup is not cached, so the icon renders on the next request without a `cache:clear`. An icon in a shared
 layout takes every page down with it.
 
+With `remote_fallback` on, a set no source holds may load from an Iconify API instead, and the logs name it; see
+[references/icon-set-sources.md](references/icon-set-sources.md#remote-fallback).
+
 ## Options
 
 Pass options as Blade attributes or in the `$options` array. Any other key becomes an SVG attribute.
@@ -159,10 +162,10 @@ A missing nonce shows up as an inline script refused by `script-src`, followed b
 Found icons, set info and set summaries stay in Laravel's cache (`cache_store`) for `found_cache_ttl`, 30 days by
 default. Misses expire after `not_found_cache_ttl`, 300 seconds.
 
-Every cache key carries a token made from the set's source and installed version. So `composer update` or
-`npm update` of a set, and moving a set between npm and Composer, read fresh entries and never serve an old
-drawing. Do not add `cache:clear` for icon set updates or for zero-downtime deploys: the package caches no file
-paths. Old entries age out with `found_cache_ttl`.
+Every cache key carries a token made from the set's source and installed version (from `remote_fallback.hosts` for a
+remotely loaded set). So `composer update` or `npm update` of a set, and moving a set between npm and Composer, read
+fresh entries and never serve an old drawing. Do not add `cache:clear` for icon set updates or for zero-downtime
+deploys: the package caches no file paths. Old entries age out with `found_cache_ttl`.
 
 Run `php artisan cache:clear` only in these cases:
 
@@ -210,6 +213,6 @@ sets.
 - [references/deploying.md](references/deploying.md): production deploys, Docker images, zero-downtime releases,
   and switching an app from npm sets to Composer sets.
 - [references/icon-set-sources.md](references/icon-set-sources.md): the `sources` config, the app's own icon sets
-  (`path` source), custom source classes, prefix rules, and icon sets you do not fully trust.
+  (`path` source), custom source classes, prefix rules, the remote fallback, and icon sets you do not fully trust.
 - [references/upgrading-to-2.md](references/upgrading-to-2.md): an app moving from 1.x, a config that still has
   `icons_location`, and tests that expect a 500 for a missing set.

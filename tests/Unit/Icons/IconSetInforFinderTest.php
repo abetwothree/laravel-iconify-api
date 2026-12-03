@@ -52,3 +52,10 @@ it('omits root properties the icon set does not declare', function () {
         ->not->toHaveKey('top')
         ->not->toHaveKey('provider');
 });
+
+it('summarizes icon set data held in memory', function () {
+    $summary = IconSetInfoSummaryFinder::summarize('x', ['lastModified' => 0, 'left' => -1, 'width' => 24,
+        'rotate' => 1, 'icons' => [], 'aliases' => []]);
+
+    expect($summary)->toBe(['prefix' => 'x', 'left' => -1, 'width' => 24]);
+});

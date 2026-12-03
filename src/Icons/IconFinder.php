@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Log;
  * @phpstan-import-type TIconSetData from \AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconFinder
  * @phpstan-import-type TAlias from \AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconFinder
  * @phpstan-import-type TIconData from \AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconFinder
+ * @phpstan-import-type TFoundIcons from \AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconFinder
  * @phpstan-import-type TIconDefaults from \AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconFinder
  */
 class IconFinder implements IconFinderContract
@@ -40,6 +41,20 @@ class IconFinder implements IconFinderContract
         /** @var TIconSetData $iconsData */
         $iconsData = json_decode((string) file_get_contents($iconFile), true);
 
+        return $this->findInData($prefix, $iconsData, $icons);
+    }
+
+    /**
+     * Finds icons and their alias chains in icon set data already decoded in memory.
+     *
+     * Shared by find() and by callers holding a set that has no file, such as a remote API response.
+     *
+     * @param  TIconSetData  $iconsData
+     * @param  array<int, string>  $icons
+     * @return TFoundIcons
+     */
+    public function findInData(string $prefix, array $iconsData, array $icons): array
+    {
         /** @var TIconData $iconsSetInfo */
         $iconsSetInfo = [
             'icons' => [],
@@ -47,7 +62,7 @@ class IconFinder implements IconFinderContract
             'defaults' => $this->extractRootDefaults($iconsData),
         ];
 
-        /** @var array<string, TIconData> $iconsResponse */
+        /** @var TFoundIcons $iconsResponse */
         $iconsResponse = [];
 
         $rejectUnsafe = config()->boolean('iconify-api.reject_unsafe_bodies', false);
@@ -74,8 +89,6 @@ class IconFinder implements IconFinderContract
                 $iconsResponse[$icon]['not_found'][] = $icon;
             }
         }
-
-        unset($iconsData);
 
         return $iconsResponse;
     }

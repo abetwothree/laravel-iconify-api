@@ -109,6 +109,40 @@ The package rejects a prefix that is empty or a lone `.`, or that holds `/`, `\`
 character. It treats a rejected prefix as a set that does not exist, so the API answers 404 and `icon()` throws.
 A custom source never receives one. Iconify's own name pattern is not applied, so `myIcons` and `my_icons` work.
 
+## Remote fallback
+
+Install the set first. The fallback is the escape hatch for names the app cannot know in advance, such as icons
+chosen in a CMS. It is off by default. When on, a set that no source holds is fetched on the server from an Iconify
+API, cached, and served by `icon()`, the facade, `<x-icon>` and the `/iconify/api/{prefix}.json` routes.
+
+```php
+'remote_fallback' => [
+    'enabled' => env('ICONIFY_API_REMOTE_FALLBACK', false),
+    'hosts' => ['https://api.iconify.design', 'https://api2.iconify.design'],
+    'timeout' => 2,
+],
+```
+
+- `enabled` must be `true` or `false`; `1` throws an `InvalidArgumentException`.
+- `hosts` is a non-empty list of `http` or `https` base URLs with no credentials, query or fragment, tried in order.
+  Every host must serve the same icon data, as mirrors do.
+  `timeout` is a finite number of seconds per host.
+- It applies only to a prefix that no source holds and that a host lists at `{host}/collections`. A made-up prefix
+  sends no icon request. It can cause only the `/collections` list refresh: daily, or every `not_found_cache_ttl`
+  seconds (60 when that is `0`) while that request fails. An icon missing from an installed set never goes remote.
+- Only the prefix and icon names leave the server.
+- It needs a cache. `cache_store` of `''` turns it off. An `array` store or `found_cache_ttl` of `0` works but
+  fetches far more often.
+- Cached remote icons keep serving during an outage. A redrawn icon on Iconify appears after `found_cache_ttl` or
+  `php artisan cache:clear`.
+- Each fetch logs a warning, `Icon set "{prefix}" was loaded from {host} because no configured source holds it.`
+  Run `composer require iconify-set/{prefix}` for every prefix the log names.
+- `php artisan about --only=iconify` shows the `Remote fallback` row: `off`, `off (no cache store)`, `on: {hosts}`
+  or the config error.
+- With it on, add `throttle` to `api_middleware` and set `reject_unsafe_bodies` to `true`: remote bodies are
+  third-party content.
+- `/iconify/api/collections`, `/iconify/api/collection` and `LaravelIconifyApi::prefixes()` never list remote sets.
+
 ## Icon sets you do not fully trust
 
 The package serves and renders icon bodies exactly as the set file has them. A body from a set you do not fully

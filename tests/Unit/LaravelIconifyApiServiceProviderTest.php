@@ -12,6 +12,8 @@ use AbeTwoThree\LaravelIconifyApi\Icons\IconSetInfoFinder;
 use AbeTwoThree\LaravelIconifyApi\Icons\IconSetInfoFinderCached;
 use AbeTwoThree\LaravelIconifyApi\Icons\IconSetInfoSummaryFinder;
 use AbeTwoThree\LaravelIconifyApi\Icons\IconSetInfoSummaryFinderCached;
+use AbeTwoThree\LaravelIconifyApi\Icons\RemoteFallbackIconFinder;
+use AbeTwoThree\LaravelIconifyApi\Icons\RemoteFallbackIconSetInfoSummaryFinder;
 use AbeTwoThree\LaravelIconifyApi\Icons\Support\IconifySvgBuilder;
 use AbeTwoThree\LaravelIconifyApi\Icons\Support\SvgIdReplacer;
 use AbeTwoThree\LaravelIconifyApi\IconSets\Contracts\IconSetResolver as IconSetResolverContract;
@@ -55,6 +57,29 @@ it('covers service bindings with cache store', function () {
     expect(app(IconFinderContract::class))->toBeInstanceOf(IconFinderCached::class);
     expect(app(IconSetInfoSummaryFinderContract::class))->toBeInstanceOf(IconSetInfoSummaryFinderCached::class);
     expect(app(IconSetInfoFinderContract::class))->toBeInstanceOf(IconSetInfoFinderCached::class);
+});
+
+it('resolves the remote decorators only when the fallback is active', function () {
+    config()->set('iconify-api.cache_store', 'array');
+    config()->set('iconify-api.remote_fallback.enabled', true);
+
+    expect(app(IconFinderContract::class))->toBeInstanceOf(RemoteFallbackIconFinder::class)
+        ->and(app(IconSetInfoSummaryFinderContract::class))->toBeInstanceOf(RemoteFallbackIconSetInfoSummaryFinder::class)
+        ->and(app(IconSetInfoFinderContract::class))->toBeInstanceOf(IconSetInfoFinderCached::class);
+
+    config()->set('iconify-api.remote_fallback.enabled', false);
+
+    expect(app(IconFinderContract::class))->toBeInstanceOf(IconFinderCached::class);
+});
+
+it('resolves the plain finders when the fallback is enabled without a cache store', function () {
+    config()->set('iconify-api.cache_store', null);
+    config()->set('cache.default', '');
+    config()->set('iconify-api.remote_fallback.enabled', true);
+
+    expect(app(IconFinderContract::class))->toBeInstanceOf(IconFinder::class)
+        ->and(app(IconSetInfoSummaryFinderContract::class))->toBeInstanceOf(IconSetInfoSummaryFinder::class)
+        ->and(app(IconSetInfoFinderContract::class))->toBeInstanceOf(IconSetInfoFinder::class);
 });
 
 it('covers dotted fallback component collision lookup', function () {

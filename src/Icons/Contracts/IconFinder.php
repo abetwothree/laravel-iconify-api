@@ -20,18 +20,20 @@ use AbeTwoThree\LaravelIconifyApi\IconSets\IconSetNotFoundException;
  * (packages/utils/src/icon-set/validate-basic.ts:12-17) and `IconFinder` reads all of
  * them, `rotate`/`hFlip`/`vFlip` included.
  *
+ * `TIcons`, `TAliases` and `TFoundIcons` are keyed by icon name, and PHP stores a name such as `24` as an int key.
+ *
  * @phpstan-type TIcon = array{
  *     body?:mixed,
- *     left?:int,
- *     top?:int,
- *     width?:int,
- *     height?:int,
+ *     left?:int|float,
+ *     top?:int|float,
+ *     width?:int|float,
+ *     height?:int|float,
  *     rotate?:int|float|string,
  *     hFlip?:bool,
  *     vFlip?:bool,
  *     hidden?:bool,
  * }
- * @phpstan-type TIcons = array<string, TIcon>
+ * @phpstan-type TIcons = array<array-key, TIcon>
  * @phpstan-type TAlias = array{
  *     parent: string,
  *     rotate?:int|float|string,
@@ -43,7 +45,7 @@ use AbeTwoThree\LaravelIconifyApi\IconSets\IconSetNotFoundException;
  *     height?:int,
  *     hidden?:bool,
  * }
- * @phpstan-type TAliases = array<string, TAlias>
+ * @phpstan-type TAliases = array<array-key, TAlias>
  * @phpstan-type TNotFound = array<int, string>
  * @phpstan-type TIconSetData = array{
  *      prefix?: int|float|string|null,
@@ -74,6 +76,7 @@ use AbeTwoThree\LaravelIconifyApi\IconSets\IconSetNotFoundException;
  *      defaults?: TIconDefaults,
  *      not_found?: TNotFound,
  * }
+ * @phpstan-type TFoundIcons = array<array-key, TIconData>
  */
 interface IconFinder
 {
@@ -81,7 +84,7 @@ interface IconFinder
      * Finds each named icon in a set, with the aliases it needs, or lists it under `not_found`.
      *
      * @param  array<int, string>  $icons
-     * @return array<string, TIconData>
+     * @return TFoundIcons
      *
      * @throws IconSetNotFoundException When no configured source holds the set.
      */

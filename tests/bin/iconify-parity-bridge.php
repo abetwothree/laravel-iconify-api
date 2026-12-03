@@ -34,6 +34,30 @@ if (! is_array($payload) || ! isset($payload['mode']) || ! is_string($payload['m
 
 $mode = $payload['mode'];
 
+/**
+ * Resolves a found icon and prints its built SVG as JSON, or null when there is nothing to render.
+ *
+ * @param  array<string, mixed>|null  $iconData  The finder's entry for the name.
+ * @param  array<string, mixed>  $customisations  Iconify customisations to build with.
+ */
+function renderFound(?array $iconData, string $name, array $customisations): never
+{
+    if ($iconData === null || ! empty($iconData['not_found'])) {
+        echo json_encode(null, JSON_THROW_ON_ERROR);
+        exit(0);
+    }
+
+    $icon = (new IconDataResolver)->resolve($iconData, $name, $iconData['defaults'] ?? []);
+
+    if ($icon === null) {
+        echo json_encode(null, JSON_THROW_ON_ERROR);
+        exit(0);
+    }
+
+    echo json_encode((new IconifySvgBuilder)->build($icon, $customisations), JSON_THROW_ON_ERROR);
+    exit(0);
+}
+
 if ($mode === 'build') {
     $builder = new IconifySvgBuilder;
     $icon = is_array($payload['icon'] ?? null) ? $payload['icon'] : [];
@@ -106,22 +130,42 @@ if ($mode === 'icon-data') {
 
     @unlink($tempFile);
 
-    $iconData = $found[$name] ?? null;
+    renderFound($found[$name] ?? null, $name, $customisations);
+}
 
-    if ($iconData === null || ! empty($iconData['not_found'])) {
-        echo json_encode(null, JSON_THROW_ON_ERROR);
-        exit(0);
-    }
+if ($mode === 'remote-icon-data') {
+    $response = is_array($payload['response'] ?? null) ? $payload['response'] : [];
+    $name = is_string($payload['name'] ?? null) ? $payload['name'] : '';
+    $customisations = is_array($payload['customisations'] ?? null) ? $payload['customisations'] : [];
 
-    $icon = (new IconDataResolver)->resolve($iconData, $name, $iconData['defaults'] ?? []);
+    // Upstream getIcons() omits aliases when there are none, and findInData() requires the key.
+    $response['aliases'] ??= [];
+    $prefix = is_string($response['prefix'] ?? null) ? $response['prefix'] : 'test';
 
-    if ($icon === null) {
-        echo json_encode(null, JSON_THROW_ON_ERROR);
-        exit(0);
-    }
+    // findInData() never touches the resolver; a remote response is the data.
+    $resolver = new class implements IconSetResolverContract
+    {
+        /**
+         * Fails loudly, because findInData() must not resolve a local set.
+         */
+        public function resolve(string $prefix): IconSet
+        {
+            throw new LogicException('findInData() must not resolve a local set.');
+        }
 
-    echo json_encode((new IconifySvgBuilder)->build($icon, $customisations), JSON_THROW_ON_ERROR);
-    exit(0);
+        /**
+         * Lists no prefixes.
+         *
+         * @return list<string>
+         */
+        public function prefixes(): array
+        {
+            return [];
+        }
+    };
+
+    $found = (new IconFinder($resolver))->findInData($prefix, $response, [$name]);
+    renderFound($found[$name] ?? null, $name, $customisations);
 }
 
 fwrite(STDERR, "Unsupported mode\n");
