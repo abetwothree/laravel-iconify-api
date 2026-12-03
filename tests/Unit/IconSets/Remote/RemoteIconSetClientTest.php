@@ -1,0 +1,100 @@
+<?php
+
+declare(strict_types=1);
+
+use AbeTwoThree\LaravelIconifyApi\IconSets\Remote\RemoteFallbackConfig;
+use AbeTwoThree\LaravelIconifyApi\IconSets\Remote\RemoteHostsUnavailableException;
+use AbeTwoThree\LaravelIconifyApi\IconSets\Remote\RemoteIconSetClient;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
+
+beforeEach(function () {
+    $this->client = new RemoteIconSetClient(new RemoteFallbackConfig(true, ['https://one.test', 'https://two.test'], 2.0));
+});
+
+it('fetches icons from the first host', function () {
+    Http::fake(['one.test/*' => Http::response(['prefix' => 'mdi', 'width' => 24, 'icons' => ['home' => ['body' => '<g/>']], 'aliases' => []])]);
+
+    $result = $this->client->icons('mdi', ['home', 'a b', 'x+y']);
+
+    expect($result['host'])->toBe('https://one.test')
+        ->and($result['data']['icons'])->toHaveKey('home');
+    Http::assertSent(fn (Request $r) => $r->url() === 'https://one.test/mdi.json?icons=home%2Ca+b%2Cx%2By'
+        && $r->header('User-Agent') === ['laravel-iconify-api']);
+});
+
+it('moves to the next host on a failure', function (Closure $first) {
+    Http::fake(['one.test/*' => $first(), 'two.test/*' => Http::response(['icons' => [], 'aliases' => []])]);
+
+    expect($this->client->icons('mdi', ['home'])['host'])->toBe('https://two.test');
+})->with([
+    'server error' => fn () => fn () => Http::response('', 500),
+    'connection failure' => fn () => fn () => Http::failedConnection(),
+    'timeout' => fn () => fn () => Http::failedConnection('cURL error 28: Operation timed out'),
+    'redirect' => fn () => fn () => Http::response('', 302, ['Location' => 'https://elsewhere.test/mdi.json']),
+    'html page' => fn () => fn () => Http::response('<html>portal</html>', 200),
+    'wrong shape' => fn () => fn () => Http::response(['icons' => 'x'], 200),
+    'aliases not an array' => fn () => fn () => Http::response(['icons' => [], 'aliases' => 'x'], 200),
+    'too large' => fn () => fn () => Http::response(str_repeat(' ', RemoteIconSetClient::MAX_RESPONSE_BYTES + 1).'{}', 200),
+]);
+
+it('reads a response with no aliases key as empty aliases', function () {
+    Http::fake(['one.test/*' => Http::response('{"prefix":"mdi","icons":{}}', 200)]);
+
+    expect($this->client->icons('mdi', ['home']))->toBe(['host' => 'https://one.test', 'data' => ['prefix' => 'mdi', 'icons' => [], 'aliases' => []]]);
+});
+
+it('stops when a host says the set does not exist', function (Closure $answer) {
+    Http::fake(['one.test/*' => $answer(), 'two.test/*' => Http::response(['icons' => [], 'aliases' => []])]);
+
+    expect($this->client->icons('nope', ['x']))->toBeNull();
+    Http::assertSentCount(1);
+})->with(['http 404' => fn () => fn () => Http::response('', 404), 'body 404' => fn () => fn () => Http::response('404', 200)]);
+
+it('throws when every host fails', function () {
+    Http::fake(['*' => Http::response('<secret body>', 503)]);
+
+    try {
+        $this->client->icons('mdi', ['home']);
+        $this->fail('Expected an exception.');
+    } catch (RemoteHostsUnavailableException $e) {
+        expect($e->hosts)->toBe(['https://one.test', 'https://two.test'])
+            ->and($e->getMessage())->toBe('Every remote icon host failed. Last error: HTTP 503 from https://two.test')
+            ->and($e->getMessage())->not->toContain('secret');
+    }
+});
+
+it('splits a long batch so each url stays within the limit', function () {
+    Http::fake(['one.test/*' => fn (Request $r) => Http::response(['icons' => [], 'aliases' => [], 'not_found' => explode(',', $r['icons'])])]);
+    $names = array_map(fn ($i) => 'icon-name-'.$i, range(1, 80));
+
+    $result = $this->client->icons('mdi', $names);
+
+    expect($result['data']['not_found'])->toHaveCount(80)
+        ->and(count(Http::recorded()))->toBeGreaterThan(1)
+        ->and(collect(Http::recorded())->every(fn (array $pair) => strlen($pair[0]->url()) <= RemoteIconSetClient::MAX_URL_BYTES))->toBeTrue();
+});
+
+it('builds urls from hosts with a trailing slash or a path', function () {
+    $client = new RemoteIconSetClient(new RemoteFallbackConfig(true, ['https://api.test/', 'https://self.test/iconify'], 2.0));
+    Http::fake(['api.test/*' => Http::response('', 500), 'self.test/*' => Http::response(['icons' => [], 'aliases' => []])]);
+
+    $client->icons('mdi', ['home']);
+
+    Http::assertSent(fn (Request $r) => $r->url() === 'https://api.test/mdi.json?icons=home');
+    Http::assertSent(fn (Request $r) => $r->url() === 'https://self.test/iconify/mdi.json?icons=home');
+});
+
+it('lists only safe prefixes from the collections endpoint', function () {
+    Http::fake(['one.test/collections' => Http::response(['mdi' => [], 'lucide' => [], '../x' => [], 'a:b' => []])]);
+
+    expect($this->client->prefixes())->toBe(['mdi', 'lucide']);
+});
+
+it('asks for the root only when no names are given', function () {
+    Http::fake(['one.test/*' => Http::response(['prefix' => 'mdi', 'width' => 24, 'icons' => [], 'aliases' => []])]);
+
+    $this->client->icons('mdi', []);
+
+    Http::assertSent(fn (Request $r) => $r->url() === 'https://one.test/mdi.json?icons=');
+});
