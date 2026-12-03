@@ -73,7 +73,8 @@ return [
     | Off by default. When true, a set that no source holds is fetched from
     | the first of `hosts` that answers, then cached and served like a local
     | set. Only the set prefix and the icon names leave the app. It needs a
-    | cache store. `timeout` is the seconds each host gets to answer.
+    | cache store. `timeout` is the seconds each host gets to answer. A host
+    | that errors or sends an unusable answer is skipped for the next one.
     |
     */
 

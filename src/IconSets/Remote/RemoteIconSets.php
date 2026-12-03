@@ -170,6 +170,7 @@ class RemoteIconSets
      * Lists the prefixes the hosts serve, fetching the list when none is cached or the cached one is due.
      *
      * A failed refresh keeps the old list and retries after the outage window, without marking the hosts down.
+     * A failed first fetch, with no list cached, marks the hosts down and returns an empty list.
      *
      * @return list<string>
      */

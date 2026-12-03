@@ -452,14 +452,15 @@ It is off by default. With it off, the package sends no outbound request. Turn i
 ```
 
 - `enabled` is read as a strict boolean, so the env value must be `true` or `false`. `1` throws an `InvalidArgumentException`.
-- `hosts` must be a non-empty list of `http` or `https` base URLs. A base URL may include a path, such as `https://example.com/iconify`. List a self-hosted Iconify API here to use it instead.
-- `timeout` is the seconds each host gets to answer.
+- `hosts` must be a non-empty list of `http` or `https` base URLs. A base URL may include a path, such as `https://example.com/iconify`, but no credentials, query or fragment. List a self-hosted Iconify API here to use it instead.
+- `timeout` is the seconds each host gets to answer. It must be a finite number above 0.
+- `php artisan about` shows the state in its `Remote fallback` row: `off`, `off (no cache store)`, `on:` followed by the hosts, or the config error.
 
 Installing the set is still the better fix: `composer require iconify-set/{prefix}`. The fallback is for sets you cannot know in advance.
 
 #### Which sets go remote
 
-Only a prefix that no source holds, and that a host lists at `{host}/collections`. A made-up prefix sends no request and fails as it does without the fallback. An icon missing from an installed set never goes remote, so installed sets are never slower or different with the fallback on. `/iconify/api/collections`, `/iconify/api/collection` and `LaravelIconifyApi::prefixes()` stay local and never list remote sets.
+Only a prefix that no source holds, and that a host lists at `{host}/collections`. A made-up prefix sends no icon request, at most the `/collections` request that refreshes the prefix list once a day, and fails as it does without the fallback. An icon missing from an installed set never goes remote. `/iconify/api/collections`, `/iconify/api/collection` and `LaravelIconifyApi::prefixes()` stay local and never list remote sets.
 
 #### What leaves your server
 
@@ -475,6 +476,7 @@ The fallback needs a cache. With `cache_store` set to `''` it stays off, and `ph
 
 #### Outages
 
+- A host counts as failed on a connection error, a timeout, any other HTTP client error, a status other than 200, a redirect, or a 200 body that is oversized, not JSON or malformed. The package then tries the next host.
 - Cached remote icons keep serving.
 - When every host fails, the package stops sending requests for `not_found_cache_ttl` seconds, or 60 when that is `0`.
 - A failed refresh of the prefix list keeps the last good list.
@@ -493,9 +495,7 @@ When every host fails, it logs `The remote icon fallback could not reach any hos
 
 #### Protect the API when you turn it on
 
-An invented icon name on a real remote prefix costs one outbound request per uncached API call. Add Laravel's `throttle` middleware to `api_middleware` in the config, for example `'throttle:60,1'`. Remote bodies are third-party content, so also turn on [`reject_unsafe_bodies`](#skipping-unsafe-icons-automatically).
-
-`php artisan about` shows the state in its `Remote fallback` row: `off`, `off (no cache store)`, `on:` followed by the hosts, or the config error.
+An invented icon name on a real remote prefix costs one or more outbound requests per uncached API call, because a batch splits when its URL would pass 500 bytes. Add Laravel's `throttle` middleware to `api_middleware` in the config, for example `'throttle:60,1'`. Remote bodies are third-party content, so also turn on [`reject_unsafe_bodies`](#skipping-unsafe-icons-automatically).
 
 ## Advanced configuration
 
@@ -692,7 +692,7 @@ Nothing here needs action.
 - The `composer-icon-sets` and `composer-collection` sources read icon sets from Composer packages. See [Icon set sources](#icon-set-sources).
 - `icon()`, the namespaced function, the facade, `IconSvgRenderer::render()` and `<x-icon>` take a string-backed enum case as well as a string. If your own wrapper (see [Using a different helper name](#using-a-different-helper-name)) types `$name` as `string`, widen it to `string|BackedEnum` to pass enums through.
 - Cache keys follow the installed version of each icon set, so updating a set needs no `cache:clear`. See [Icon caching](#icon-caching).
-- The opt-in remote fallback fetches icon sets that no source holds from an Iconify API, so a name from a CMS no longer takes a page down. See [Remote fallback](#remote-fallback).
+- The opt-in remote fallback fetches icon sets that no source holds from an Iconify API, so a name from a set you did not install can still render. An unlisted prefix, or an uncached icon during an outage, still fails. See [Remote fallback](#remote-fallback).
 - A class implementing `IconSetSource` can supply icon sets from anywhere. See [Custom sources](#custom-sources).
 - `php artisan about` has an `Iconify` section that lists the package version, the cache store, each source with its prefix count and the state of the remote fallback.
 

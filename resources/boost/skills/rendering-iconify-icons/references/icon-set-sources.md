@@ -124,9 +124,10 @@ API, cached, and served by `icon()`, the facade, `<x-icon>` and the `/iconify/ap
 ```
 
 - `enabled` must be `true` or `false`; `1` throws an `InvalidArgumentException`.
-- `hosts` is a non-empty list of `http` or `https` base URLs, tried in order. `timeout` is seconds per host.
+- `hosts` is a non-empty list of `http` or `https` base URLs with no credentials, query or fragment, tried in order.
+  `timeout` is a finite number of seconds per host.
 - It applies only to a prefix that no source holds and that a host lists at `{host}/collections`. A made-up prefix
-  sends no request. An icon missing from an installed set never goes remote.
+  sends no icon request, at most the daily `/collections` request. An icon missing from an installed set never goes remote.
 - Only the prefix and icon names leave the server.
 - It needs a cache. `cache_store` of `''` turns it off. An `array` store or `found_cache_ttl` of `0` works but
   fetches far more often.

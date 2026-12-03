@@ -162,11 +162,10 @@ A missing nonce shows up as an inline script refused by `script-src`, followed b
 Found icons, set info and set summaries stay in Laravel's cache (`cache_store`) for `found_cache_ttl`, 30 days by
 default. Misses expire after `not_found_cache_ttl`, 300 seconds.
 
-Every cache key carries a token made from the set's source and installed version (from `remote_fallback.hosts`
-for a remotely loaded set). So `composer update` or
-`npm update` of a set, and moving a set between npm and Composer, read fresh entries and never serve an old
-drawing. Do not add `cache:clear` for icon set updates or for zero-downtime deploys: the package caches no file
-paths. Old entries age out with `found_cache_ttl`.
+Every cache key carries a token made from the set's source and installed version (from `remote_fallback.hosts` for a
+remotely loaded set). So `composer update` or `npm update` of a set, and moving a set between npm and Composer, read
+fresh entries and never serve an old drawing. Do not add `cache:clear` for icon set updates or for zero-downtime
+deploys: the package caches no file paths. Old entries age out with `found_cache_ttl`.
 
 Run `php artisan cache:clear` only in these cases:
 
