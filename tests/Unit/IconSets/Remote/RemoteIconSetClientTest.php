@@ -43,7 +43,7 @@ it('moves to the next host on a failure', function (Closure $first) {
     'wrong shape' => fn () => fn () => Http::response(['icons' => 'x'], 200),
     'not_found not an array' => fn () => fn () => Http::response(['icons' => [], 'aliases' => [], 'not_found' => 'x'], 200),
     'aliases not an array' => fn () => fn () => Http::response(['icons' => [], 'aliases' => 'x'], 200),
-    'too large' => fn () => fn () => Http::response(str_repeat(' ', RemoteIconSetClient::MAX_RESPONSE_BYTES + 1).'{}', 200),
+    'too large' => fn () => fn () => Http::response('{"icons":{},"aliases":{}}'.str_repeat(' ', RemoteIconSetClient::MAX_RESPONSE_BYTES), 200),
 ]);
 
 it('treats a body whose icons or aliases would crash the finder as a failed host', function (array $body) {

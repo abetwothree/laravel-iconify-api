@@ -66,7 +66,8 @@ it('answers 404 for a set the hosts do not list', function () {
         ->assertNotFound()
         ->assertJsonStructure(['error']);
 
-    expect(requestsTo('made-up.json'))->toBe(0);
+    expect(requestsTo('/collections'))->toBe(1)
+        ->and(requestsTo('made-up.json'))->toBe(0);
 });
 
 it('never goes remote for a set a source holds', function () {
