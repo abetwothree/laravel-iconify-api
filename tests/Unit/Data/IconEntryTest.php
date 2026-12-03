@@ -28,6 +28,10 @@ it('reads a malformed entry as null', function (mixed $stored) {
     'aliases not an array' => [['icons' => [], 'aliases' => 'x']],
     'defaults not an array' => [['icons' => [], 'aliases' => [], 'defaults' => 5]],
     'not_found not a list of strings' => [['icons' => [], 'aliases' => [], 'not_found' => [1]]],
+    'an icon that is not an array' => [['icons' => ['home' => 'broken'], 'aliases' => []]],
+    'an icon that is false' => [['icons' => ['home' => false], 'aliases' => []]],
+    'an alias that is not an array' => [['icons' => [], 'aliases' => ['a' => 'home']]],
+    'an alias without a string parent' => [['icons' => [], 'aliases' => ['a' => ['parent' => 5]]]],
 ]);
 
 it('reads null defaults and a missing not_found as absent', function () {

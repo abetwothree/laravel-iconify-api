@@ -549,6 +549,22 @@ it('reads a malformed cached icon as missing for that name only', function () {
         ->and($cached->missing)->toBe(['bad']);
 });
 
+it('reads a cached icon whose icon or alias value has the wrong type as missing for that name only', function () {
+    config()->set('iconify-api.cache_store', 'array');
+    $set = fakeIconSet();
+    $repository = app(CacheRepository::class);
+    $key = fn (string $name) => (fn () => $this->iconKey($set, $name))->call($repository);
+
+    Cache::store('array')->put($key('home'), ['icons' => ['home' => 'broken'], 'aliases' => []]);
+    Cache::store('array')->put($key('link'), ['icons' => [], 'aliases' => ['link' => ['parent' => 5]]]);
+    Cache::store('array')->put($key('good'), ['icons' => ['good' => ['body' => '<path/>']], 'aliases' => []]);
+    $cached = $repository->getIcons($set, ['good', 'home', 'link']);
+
+    expect($cached->found)->toHaveCount(1)
+        ->and($cached->found->get('good'))->not->toBeNull()
+        ->and($cached->missing)->toBe(['home', 'link']);
+});
+
 it('reads a summary written in today\'s array shape and writes the same array back', function () {
     config()->set('iconify-api.cache_store', 'array');
     $set = fakeIconSet();

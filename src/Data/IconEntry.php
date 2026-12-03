@@ -67,6 +67,10 @@ final readonly class IconEntry implements Arrayable, JsonSerializable
             return null;
         }
 
+        if (! self::holdsIconData($value['icons'], $value['aliases'])) {
+            return null;
+        }
+
         /** @var TIcons $icons */
         $icons = $value['icons'];
         /** @var TAliases $aliases */
@@ -112,6 +116,31 @@ final readonly class IconEntry implements Arrayable, JsonSerializable
     public function jsonSerialize(): array
     {
         return $this->toArray();
+    }
+
+    /**
+     * Tells whether every icon is an array and every alias an array naming a string parent.
+     *
+     * The renderer's steps take these as arrays, so a value of another type would throw there instead of missing.
+     *
+     * @param  array<array-key, mixed>  $icons
+     * @param  array<array-key, mixed>  $aliases
+     */
+    private static function holdsIconData(array $icons, array $aliases): bool
+    {
+        foreach ($icons as $icon) {
+            if (! is_array($icon)) {
+                return false;
+            }
+        }
+
+        foreach ($aliases as $alias) {
+            if (! is_array($alias) || ! is_string($alias['parent'] ?? null)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
