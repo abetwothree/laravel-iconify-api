@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace AbeTwoThree\LaravelIconifyApi\Icons;
 
+use AbeTwoThree\LaravelIconifyApi\Data\FoundIcons;
+use AbeTwoThree\LaravelIconifyApi\Data\IconEntry;
 use AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconFinder as IconFinderContract;
 use AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconSetInfoSummaryFinder as IconSetInfoSummaryFinderContract;
 use AbeTwoThree\LaravelIconifyApi\Icons\Support\IconifySvgBuilder;
 
 /**
  * @phpstan-import-type TIconSetInfoSummary from IconSetInfoSummaryFinderContract
- * @phpstan-import-type TFoundIcons from IconFinderContract
- * @phpstan-import-type TIconData from IconFinderContract
  * @phpstan-import-type TIcons from IconFinderContract
  * @phpstan-import-type TAliases from IconFinderContract
  * @phpstan-import-type TNotFound from IconFinderContract
@@ -62,21 +62,20 @@ class IconDataResponse
      * Merges every found entry under the set's root summary.
      *
      * @param  TIconSetInfoSummary  $iconSetInfo
-     * @param  TFoundIcons  $icons
      * @return TIconResponse
      */
-    protected function flattenIconResponse(array $iconSetInfo, array $icons): array
+    protected function flattenIconResponse(array $iconSetInfo, FoundIcons $found): array
     {
         $root = $iconSetInfo;
         $iconSetInfo['icons'] = [];
         $iconSetInfo['aliases'] = [];
         $iconSetInfo['not_found'] = [];
 
-        // array_merge() would renumber an icon named `24`, which PHP keys as an int.
-        foreach ($icons as $icon) {
-            $iconSetInfo['aliases'] = array_replace($iconSetInfo['aliases'], $icon['aliases']);
-            $iconSetInfo['icons'] = array_replace($iconSetInfo['icons'], $this->iconsUnderRoot($icon, $root));
-            $iconSetInfo['not_found'] = array_merge($iconSetInfo['not_found'], ($icon['not_found'] ?? []));
+        // array_replace() keeps an icon named `24`, which PHP keys as an int, where array_merge() would renumber it.
+        foreach ($found as $entry) {
+            $iconSetInfo['aliases'] = array_replace($iconSetInfo['aliases'], $entry->aliases);
+            $iconSetInfo['icons'] = array_replace($iconSetInfo['icons'], $this->iconsUnderRoot($entry, $root));
+            $iconSetInfo['not_found'] = array_merge($iconSetInfo['not_found'], $entry->notFound);
         }
 
         return $iconSetInfo;
@@ -88,21 +87,20 @@ class IconDataResponse
      * A remote cache key has no set version, so a cached entry can outlive a change to the set's root. Aliases need
      * nothing: they inherit from their parent icon, which is in the same entry.
      *
-     * @param  TIconData  $entry
      * @param  TIconSetInfoSummary  $root
      * @return TIcons
      */
-    protected function iconsUnderRoot(array $entry, array $root): array
+    protected function iconsUnderRoot(IconEntry $entry, array $root): array
     {
-        $icons = $entry['icons'];
+        $icons = $entry->icons;
 
-        if (! isset($entry['defaults'])) {
+        if ($entry->defaults === null) {
             return $icons;
         }
 
         foreach (self::DEFAULT_DIMENSIONS as $property => $default) {
             // Read as IconifySvgBuilder reads them, so 24, 24.0 and "24" agree and a local set's entry never changes.
-            $own = IconifySvgBuilder::safeNumber($entry['defaults'][$property] ?? null, $default);
+            $own = IconifySvgBuilder::safeNumber($entry->defaults[$property] ?? null, $default);
 
             if ((float) $own === (float) IconifySvgBuilder::safeNumber($root[$property] ?? null, $default)) {
                 continue;

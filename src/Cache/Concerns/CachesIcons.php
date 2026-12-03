@@ -4,14 +4,12 @@ declare(strict_types=1);
 
 namespace AbeTwoThree\LaravelIconifyApi\Cache\Concerns;
 
-use AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconFinder as IconFinderContract;
+use AbeTwoThree\LaravelIconifyApi\Data\CachedIcons;
+use AbeTwoThree\LaravelIconifyApi\Data\FoundIcons;
+use AbeTwoThree\LaravelIconifyApi\Data\IconEntry;
 use AbeTwoThree\LaravelIconifyApi\IconSets\IconSet;
 use Illuminate\Support\Facades\Cache;
 
-/**
- * @phpstan-import-type TIconData from IconFinderContract
- * @phpstan-import-type TFoundIcons from IconFinderContract
- */
 trait CachesIcons
 {
     /**
@@ -31,30 +29,29 @@ trait CachesIcons
     protected const ICON_KEY_NAME_PATTERN = '~^[^\x00-\x20\x7f-\xff:/]++$~D';
 
     /**
-     * @param  array<int,string>  $icons
-     * @return array{found: TFoundIcons, not_found: array<int, string>}
+     * Reads the named icons from the cache, splitting them into entries found and names that must be fetched.
+     *
+     * A malformed stored entry counts as a miss for that name only.
+     *
+     * @param  array<int, string>  $icons
      */
-    public function getIcons(IconSet $set, array $icons): array
+    public function getIcons(IconSet $set, array $icons): CachedIcons
     {
-        $cacheResponse = [
-            'found' => [],
-            'not_found' => [],
-        ];
+        $found = [];
+        $missing = [];
 
         foreach ($icons as $icon) {
-            $cachedIcon = Cache::store($this->store)->get($this->iconKey($set, $icon));
+            // The shape version lives in the key, so anything readable here is current.
+            $entry = IconEntry::fromArray(Cache::store($this->store)->get($this->iconKey($set, $icon)));
 
-            // The shape version lives in the key, so anything found here is current.
-            // `defaults` is optional by contract and must not be read as staleness.
-            if (is_array($cachedIcon) && isset($cachedIcon['icons'])) {
-                /** @var TIconData $cachedIcon */
-                $cacheResponse['found'][$icon] = $cachedIcon;
+            if ($entry === null) {
+                $missing[] = $icon;
             } else {
-                $cacheResponse['not_found'][] = $icon;
+                $found[$icon] = $entry;
             }
         }
 
-        return $cacheResponse;
+        return new CachedIcons(new FoundIcons($found), $missing);
     }
 
     /**
@@ -68,24 +65,22 @@ trait CachesIcons
      * A miss expires: `IconFinder::find()` returns an entry for every requested name,
      * so a request can mint one per name it invents and nothing here calls `forget()`.
      * A TTL of zero disables negative caching altogether.
-     *
-     * @param  TIconData  $iconData
      */
-    public function setIcon(IconSet $set, string $icon, array $iconData): void
+    public function setIcon(IconSet $set, string $icon, IconEntry $entry): void
     {
         $key = $this->iconKey($set, $icon);
 
-        if (($iconData['not_found'] ?? []) !== []) {
+        if (! $entry->isFound()) {
             $notFoundTtl = $this->notFoundTtl();
 
             if ($notFoundTtl > 0) {
-                Cache::store($this->store)->put($key, $iconData, $notFoundTtl);
+                Cache::store($this->store)->put($key, $entry->toArray(), $notFoundTtl);
             }
 
             return;
         }
 
-        $this->putFound($key, $iconData);
+        $this->putFound($key, $entry->toArray());
     }
 
     /**

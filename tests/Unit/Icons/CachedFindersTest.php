@@ -3,6 +3,9 @@
 declare(strict_types=1);
 
 use AbeTwoThree\LaravelIconifyApi\Cache\CacheRepository;
+use AbeTwoThree\LaravelIconifyApi\Data\CachedIcons;
+use AbeTwoThree\LaravelIconifyApi\Data\FoundIcons;
+use AbeTwoThree\LaravelIconifyApi\Data\IconEntry;
 use AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconFinder as IconFinderContract;
 use AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconSetInfoFinder as IconSetInfoFinderContract;
 use AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconSetInfoSummaryFinder as IconSetInfoSummaryFinderContract;
@@ -20,33 +23,38 @@ it('covers icon finder cached hit and miss branches', function () {
     $repo = Mockery::mock(CacheRepository::class);
     $finder = Mockery::mock(IconFinder::class);
 
-    $repo->shouldReceive('getIcons')->with(Mockery::type(IconSet::class), ['home'])->once()->andReturn([
-        'found' => ['home' => ['icons' => ['home' => ['body' => '<path/>']], 'aliases' => []]],
-        'not_found' => [],
-    ]);
+    $repo->shouldReceive('getIcons')->with(Mockery::type(IconSet::class), ['home'])->once()->andReturn(
+        new CachedIcons(new FoundIcons(['home' => new IconEntry(['home' => ['body' => '<path/>']])]), []),
+    );
 
     $finder->shouldNotReceive('find');
 
     $cached = new IconFinderCached($finder, $repo, fixedResolver(fakeIconSet()));
-    expect($cached->find('mdi', ['home']))->toHaveKey('home');
+    $result = $cached->find('mdi', ['home']);
+
+    expect($result)->toBeInstanceOf(FoundIcons::class)
+        ->and($result->get('home'))->not->toBeNull();
 
     $repo2 = Mockery::mock(CacheRepository::class);
     $finder2 = Mockery::mock(IconFinder::class);
 
-    $repo2->shouldReceive('getIcons')->with(Mockery::type(IconSet::class), ['home', 'account'])->once()->andReturn([
-        'found' => [],
-        'not_found' => ['home', 'account'],
-    ]);
+    $repo2->shouldReceive('getIcons')->with(Mockery::type(IconSet::class), ['home', 'account'])->once()->andReturn(
+        new CachedIcons(new FoundIcons, ['home', 'account']),
+    );
 
-    $finder2->shouldReceive('find')->once()->with('mdi', ['home', 'account'])->andReturn([
-        'home' => ['icons' => ['home' => ['body' => '<path/>']], 'aliases' => []],
-        'account' => ['icons' => ['account' => ['body' => '<path/>']], 'aliases' => []],
-    ]);
+    $finder2->shouldReceive('find')->once()->with('mdi', ['home', 'account'])->andReturn(new FoundIcons([
+        'home' => new IconEntry(['home' => ['body' => '<path/>']]),
+        'account' => new IconEntry(['account' => ['body' => '<path/>']]),
+    ]));
 
     $repo2->shouldReceive('setIcon')->twice();
 
     $cached2 = new IconFinderCached($finder2, $repo2, fixedResolver(fakeIconSet()));
-    expect($cached2->find('mdi', ['home', 'account']))->toHaveKeys(['home', 'account']);
+    $result2 = $cached2->find('mdi', ['home', 'account']);
+
+    expect($result2)->toBeInstanceOf(FoundIcons::class)
+        ->and($result2->get('home'))->not->toBeNull()
+        ->and($result2->get('account'))->not->toBeNull();
 });
 
 it('covers icon set info finder cached hit and miss branches', function () {
@@ -131,8 +139,8 @@ it('caches and returns an icon whose name is a number under that name', function
     $fetched = $finder->find('nums', ['a', '24']);
     $cached = $finder->find('nums', ['24', 'b']);
 
-    expect(array_keys($fetched))->toBe(['a', 24])
-        ->and($fetched['24']['icons'])->toBe(['24' => ['body' => '<g/>']])
-        ->and(array_keys($cached))->toBe([24, 'b'])
-        ->and($cached['24'])->toBe($fetched['24']);
+    expect(array_map('strval', array_keys($fetched->toArray())))->toBe(['a', '24'])
+        ->and($fetched->get('24')?->icons)->toBe(['24' => ['body' => '<g/>']])
+        ->and(array_map('strval', array_keys($cached->toArray())))->toBe(['24', 'b'])
+        ->and($cached->get('24')?->toArray())->toBe($fetched->get('24')?->toArray());
 });

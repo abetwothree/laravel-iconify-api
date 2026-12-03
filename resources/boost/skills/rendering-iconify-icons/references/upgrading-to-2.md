@@ -73,10 +73,17 @@ Detection: app code calls any of these.
   `singleSetJsonLocation()`, or the static `$fullSetFolder` and `$singleSetFolder`.
 - `Icons\Contracts\IconSetsFileFinder`, `Icons\IconSetsFileFinder` or `Icons\IconSetsFileFinderCached`.
 - `CacheRepository::getFileSet()` or `setFileSet()`.
+- Code that reads the arrays `IconFinder::find()` or `CacheRepository::getIcons()` returned, calls `setIcon()` with an
+  array, or implements the `IconFinder` contract.
 
 To find where a set lives, resolve `AbeTwoThree\LaravelIconifyApi\IconSets\Contracts\IconSetResolver` and call
 `resolve($prefix)`. The returned `IconSet` has `iconsFile` and `infoFile`. The `CacheRepository` icon and info
 methods now take that `IconSet` where they took a prefix string.
+
+`IconFinder::find()` and `IconFinder::findInData()` return an `AbeTwoThree\LaravelIconifyApi\Data\FoundIcons` of
+`IconEntry` objects. `CacheRepository::getIcons()` returns `CachedIcons`, whose `missing` lists the names that weren't
+cached. `setIcon()` takes an `IconEntry`. `IconDataResolver::resolve()` takes an `IconEntry`. A custom `IconFinder`
+must return `FoundIcons`.
 
 ## 7. Smaller changes
 

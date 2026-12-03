@@ -4,16 +4,18 @@ declare(strict_types=1);
 
 namespace AbeTwoThree\LaravelIconifyApi\Icons;
 
+use AbeTwoThree\LaravelIconifyApi\Data\FoundIcons;
+use AbeTwoThree\LaravelIconifyApi\Data\IconEntry;
 use AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconFinder as IconFinderContract;
 use AbeTwoThree\LaravelIconifyApi\IconSets\Contracts\IconSetResolver as IconSetResolverContract;
 use Illuminate\Support\Facades\Log;
 
 /**
- * @phpstan-import-type TIconSetData from \AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconFinder
- * @phpstan-import-type TAlias from \AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconFinder
- * @phpstan-import-type TIconData from \AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconFinder
- * @phpstan-import-type TFoundIcons from \AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconFinder
- * @phpstan-import-type TIconDefaults from \AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconFinder
+ * @phpstan-import-type TIconSetData from IconFinderContract
+ * @phpstan-import-type TIcons from IconFinderContract
+ * @phpstan-import-type TAlias from IconFinderContract
+ * @phpstan-import-type TAliases from IconFinderContract
+ * @phpstan-import-type TIconDefaults from IconFinderContract
  */
 class IconFinder implements IconFinderContract
 {
@@ -34,7 +36,7 @@ class IconFinder implements IconFinderContract
     ) {}
 
     /** {@inheritDoc} */
-    public function find(string $prefix, array $icons): array
+    public function find(string $prefix, array $icons): FoundIcons
     {
         $iconFile = $this->resolver->resolve($prefix)->iconsFile;
 
@@ -51,54 +53,55 @@ class IconFinder implements IconFinderContract
      *
      * @param  TIconSetData  $iconsData
      * @param  array<int, string>  $icons
-     * @return TFoundIcons
      */
-    public function findInData(string $prefix, array $iconsData, array $icons): array
+    public function findInData(string $prefix, array $iconsData, array $icons): FoundIcons
     {
-        /** @var TIconData $iconsSetInfo */
-        $iconsSetInfo = [
-            'icons' => [],
-            'aliases' => [],
-            'defaults' => $this->extractRootDefaults($iconsData),
-        ];
-
-        /** @var TFoundIcons $iconsResponse */
-        $iconsResponse = [];
-
+        $defaults = $this->extractRootDefaults($iconsData);
         $rejectUnsafe = config()->boolean('iconify-api.reject_unsafe_bodies', false);
 
+        /** @var array<array-key, IconEntry> $entries */
+        $entries = [];
+
         foreach ($icons as $icon) {
-            $iconsResponse[$icon] = $iconsSetInfo;
+            $entryIcons = [];
+            $entryAliases = [];
 
             if (isset($iconsData['icons'][$icon])) {
-                $iconsResponse[$icon]['icons'][$icon] = $iconsData['icons'][$icon];
-            } elseif (! $this->appendAliasChain($iconsData, $iconsResponse[$icon], $icon, [])) {
-                $iconsResponse[$icon]['not_found'][] = $icon;
+                $entryIcons[$icon] = $iconsData['icons'][$icon];
+            } elseif (! $this->appendAliasChain($iconsData, $entryIcons, $entryAliases, $icon, [])) {
+                // The aliases walked before the chain broke stay on the entry, as the API has always returned them.
+                $entries[$icon] = new IconEntry([], $entryAliases, $defaults, [$icon]);
 
                 continue;
             }
 
+            $entry = new IconEntry($entryIcons, $entryAliases, $defaults);
+
             // Checked here because every consumer, the API routes included, reads through find().
-            if ($rejectUnsafe && $this->hasUnsafeBody($iconsResponse[$icon])) {
+            if ($rejectUnsafe && $this->hasUnsafeBody($entry)) {
                 Log::warning('Skipped an icon whose body failed IconBody::isSafe().', [
                     'prefix' => $prefix,
                     'icon' => $icon,
                 ]);
 
-                $iconsResponse[$icon] = $iconsSetInfo;
-                $iconsResponse[$icon]['not_found'][] = $icon;
+                $entry = IconEntry::missing($icon, $defaults);
             }
+
+            $entries[$icon] = $entry;
         }
 
-        return $iconsResponse;
+        return new FoundIcons($entries);
     }
 
     /**
+     * Collects the aliases walked from a name and the icon at the end of the chain, or returns false when it breaks.
+     *
      * @param  TIconSetData  $iconsData
-     * @param  TIconData  $iconResponse
+     * @param  TIcons  $icons  Receives the icon the chain ends at.
+     * @param  TAliases  $aliases  Receives each alias walked.
      * @param  array<int, string>  $visited
      */
-    protected function appendAliasChain(array $iconsData, array &$iconResponse, string $name, array $visited): bool
+    protected function appendAliasChain(array $iconsData, array &$icons, array &$aliases, string $name, array $visited): bool
     {
         if (in_array($name, $visited, true) || ! isset($iconsData['aliases'][$name])) {
             return false;
@@ -108,27 +111,25 @@ class IconFinder implements IconFinderContract
 
         /** @var TAlias $alias */
         $alias = $iconsData['aliases'][$name];
-        $iconResponse['aliases'][$name] = $alias;
+        $aliases[$name] = $alias;
 
         $parent = $alias['parent'];
 
         if (isset($iconsData['icons'][$parent])) {
-            $iconResponse['icons'][$parent] = $iconsData['icons'][$parent];
+            $icons[$parent] = $iconsData['icons'][$parent];
 
             return true;
         }
 
-        return $this->appendAliasChain($iconsData, $iconResponse, $parent, $visited);
+        return $this->appendAliasChain($iconsData, $icons, $aliases, $parent, $visited);
     }
 
     /**
      * Whether any icon body in the entry fails IconBody::isSafe().
-     *
-     * @param  TIconData  $iconData
      */
-    protected function hasUnsafeBody(array $iconData): bool
+    protected function hasUnsafeBody(IconEntry $entry): bool
     {
-        foreach ($iconData['icons'] as $icon) {
+        foreach ($entry->icons as $icon) {
             // Icon set JSON is unvalidated, so a missing or non-string body counts as unsafe.
             if (! is_string($icon['body'] ?? null) || ! IconBody::isSafe($icon['body'])) {
                 return true;

@@ -13,9 +13,6 @@ use BackedEnum;
 use InvalidArgumentException;
 use Stringable;
 
-/**
- * @phpstan-import-type TIconData from \AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconFinder
- */
 class IconSvgRenderer
 {
     /**
@@ -117,22 +114,13 @@ class IconSvgRenderer
         $prefix = $parsedName['prefix'];
         $iconName = $parsedName['name'];
 
-        $foundIcons = $this->iconFinder->find($prefix, [$iconName]);
+        $entry = $this->iconFinder->find($prefix, [$iconName])->get($iconName);
 
-        if (! isset($foundIcons[$iconName])) {
+        if ($entry === null || ! $entry->isFound()) {
             return '';
         }
 
-        /** @var TIconData $iconData */
-        $iconData = $foundIcons[$iconName];
-
-        if (! empty($iconData['not_found'])) {
-            return '';
-        }
-
-        $setDefaults = $iconData['defaults'] ?? [];
-
-        $resolvedIcon = $this->iconDataResolver->resolve($iconData, $iconName, $setDefaults);
+        $resolvedIcon = $this->iconDataResolver->resolve($entry, $iconName, $entry->defaults ?? []);
 
         if ($resolvedIcon === null) {
             return '';

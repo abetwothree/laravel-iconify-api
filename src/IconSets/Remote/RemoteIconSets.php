@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace AbeTwoThree\LaravelIconifyApi\IconSets\Remote;
 
 use AbeTwoThree\LaravelIconifyApi\Cache\CacheRepository;
+use AbeTwoThree\LaravelIconifyApi\Data\FoundIcons;
+use AbeTwoThree\LaravelIconifyApi\Data\IconEntry;
 use AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconFinder as IconFinderContract;
 use AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconSetInfoSummaryFinder as IconSetInfoSummaryFinderContract;
 use AbeTwoThree\LaravelIconifyApi\Icons\IconFinder;
@@ -14,7 +16,6 @@ use AbeTwoThree\LaravelIconifyApi\IconSets\IconSetResolver;
 use Illuminate\Support\Facades\Log;
 
 /**
- * @phpstan-import-type TFoundIcons from IconFinderContract
  * @phpstan-import-type TIconSetData from IconFinderContract
  * @phpstan-import-type TIconSetInfoSummary from IconSetInfoSummaryFinderContract
  *
@@ -57,11 +58,10 @@ class RemoteIconSets
      * When nothing requested is cached and the hosts cannot serve it, rethrows the caller's exception unchanged.
      *
      * @param  array<int, string>  $icons
-     * @return TFoundIcons
      *
      * @throws IconSetNotFoundException When the prefix is unsafe, or no name is cached and none can be fetched.
      */
-    public function find(string $prefix, array $icons, IconSetNotFoundException $notFound): array
+    public function find(string $prefix, array $icons, IconSetNotFoundException $notFound): FoundIcons
     {
         if (! IconSetResolver::isSafePrefix($prefix)) {
             throw $notFound;
@@ -69,32 +69,35 @@ class RemoteIconSets
 
         $set = $this->config->iconSet($prefix);
         $cached = $this->cache->getIcons($set, $icons);
-        $this->rememberFallbackSummary($prefix, $cached['found']);
+        $this->rememberFallbackSummary($prefix, $cached->found);
 
-        if ($cached['not_found'] === []) {
-            return $cached['found'];
+        if ($cached->missing === []) {
+            return $cached->found;
         }
 
-        $fetched = $this->fetch($prefix, array_values($cached['not_found']));
+        $fetched = $this->fetch($prefix, $cached->missing);
 
         if ($fetched === null) {
-            if ($cached['found'] === []) {
+            if ($cached->found->isEmpty()) {
                 throw $notFound;
             }
 
             // An outage must not take down icons already served, so the rest of the batch reads as missing, uncached.
-            return array_replace($cached['found'], $this->unfetched($cached['not_found']));
+            return $cached->found->merge($this->unfetched($cached->missing));
         }
 
-        $found = $this->iconFinder->findInData($prefix, $fetched['data'], $cached['not_found']);
+        $found = $this->iconFinder->findInData($prefix, $fetched['data'], $cached->missing);
 
         // Keyed by the requested names: PHP turns an icon named `24` into an int key, which setIcon() would reject.
-        foreach ($cached['not_found'] as $icon) {
-            $this->cache->setIcon($set, $icon, $found[$icon]);
+        foreach ($cached->missing as $icon) {
+            $entry = $found->get($icon);
+
+            if ($entry !== null) {
+                $this->cache->setIcon($set, $icon, $entry);
+            }
         }
 
-        // array_merge() would renumber those int keys.
-        return array_replace($cached['found'], $found);
+        return $cached->found->merge($found);
     }
 
     /**
@@ -134,26 +137,22 @@ class RemoteIconSets
 
     /**
      * Remembers a summary built from the root defaults of the first cached icon entry, if any.
-     *
-     * @param  TFoundIcons  $found
      */
-    protected function rememberFallbackSummary(string $prefix, array $found): void
+    protected function rememberFallbackSummary(string $prefix, FoundIcons $found): void
     {
-        $entry = reset($found);
+        foreach ($found as $entry) {
+            $summary = ['prefix' => $prefix];
 
-        if ($entry === false) {
+            foreach (['left', 'top', 'width', 'height'] as $key) {
+                if (isset($entry->defaults[$key])) {
+                    $summary[$key] = $entry->defaults[$key];
+                }
+            }
+
+            $this->fallbackSummaries[$prefix] = $summary;
+
             return;
         }
-
-        $summary = ['prefix' => $prefix];
-
-        foreach (['left', 'top', 'width', 'height'] as $key) {
-            if (isset($entry['defaults'][$key])) {
-                $summary[$key] = $entry['defaults'][$key];
-            }
-        }
-
-        $this->fallbackSummaries[$prefix] = $summary;
     }
 
     /**
@@ -244,17 +243,16 @@ class RemoteIconSets
      * Builds a not-found entry for each name the hosts could not be asked for.
      *
      * @param  array<int, string>  $icons
-     * @return TFoundIcons
      */
-    protected function unfetched(array $icons): array
+    protected function unfetched(array $icons): FoundIcons
     {
         $entries = [];
 
         foreach ($icons as $icon) {
-            $entries[$icon] = ['icons' => [], 'aliases' => [], 'not_found' => [$icon]];
+            $entries[$icon] = IconEntry::missing($icon);
         }
 
-        return $entries;
+        return new FoundIcons($entries);
     }
 
     /**

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace AbeTwoThree\LaravelIconifyApi\Icons\Contracts;
 
+use AbeTwoThree\LaravelIconifyApi\Data\FoundIcons;
 use AbeTwoThree\LaravelIconifyApi\IconSets\IconSetNotFoundException;
 
 /**
@@ -20,7 +21,7 @@ use AbeTwoThree\LaravelIconifyApi\IconSets\IconSetNotFoundException;
  * (packages/utils/src/icon-set/validate-basic.ts:12-17) and `IconFinder` reads all of
  * them, `rotate`/`hFlip`/`vFlip` included.
  *
- * `TIcons`, `TAliases` and `TFoundIcons` are keyed by icon name, and PHP stores a name such as `24` as an int key.
+ * `TIcons` and `TAliases` are keyed by icon name, and PHP stores a name such as `24` as an int key.
  *
  * @phpstan-type TIcon = array{
  *     body?:mixed,
@@ -70,23 +71,15 @@ use AbeTwoThree\LaravelIconifyApi\IconSets\IconSetNotFoundException;
  *      hFlip?:bool|int|float|string,
  *      vFlip?:bool|int|float|string,
  * }
- * @phpstan-type TIconData = array{
- *      icons: TIcons,
- *      aliases: TAliases,
- *      defaults?: TIconDefaults,
- *      not_found?: TNotFound,
- * }
- * @phpstan-type TFoundIcons = array<array-key, TIconData>
  */
 interface IconFinder
 {
     /**
-     * Finds each named icon in a set, with the aliases it needs, or lists it under `not_found`.
+     * Finds each named icon in a set, with the aliases it needs, or marks its entry as not found.
      *
      * @param  array<int, string>  $icons
-     * @return TFoundIcons
      *
      * @throws IconSetNotFoundException When no configured source holds the set.
      */
-    public function find(string $prefix, array $icons): array;
+    public function find(string $prefix, array $icons): FoundIcons;
 }

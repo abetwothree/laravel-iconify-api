@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use AbeTwoThree\LaravelIconifyApi\Data\FoundIcons;
+use AbeTwoThree\LaravelIconifyApi\Data\IconEntry;
 use AbeTwoThree\LaravelIconifyApi\IconSets\Contracts\IconSetResolver as IconSetResolverContract;
 use AbeTwoThree\LaravelIconifyApi\IconSets\IconSet;
 use AbeTwoThree\LaravelIconifyApi\IconSets\IconSetLayout;
@@ -64,13 +66,31 @@ function fixedResolver(IconSet $set): IconSetResolverContract
 }
 
 /**
- * An icon entry for one name, shaped like the finder returns it.
- *
- * @return array{icons: array<string, array{body: string}>, aliases: array<string, never>, defaults: array<string, never>}
+ * An icon entry for one name, as the finder returns it.
  */
-function iconEntry(string $name): array
+function iconEntry(string $name): IconEntry
 {
-    return ['icons' => [$name => ['body' => '<path />']], 'aliases' => [], 'defaults' => []];
+    return new IconEntry([$name => ['body' => '<path />']], [], []);
+}
+
+/**
+ * An icon entry built from the array shape the cache stores.
+ *
+ * @param  array<string, mixed>  $entry
+ */
+function entryFrom(array $entry): IconEntry
+{
+    return IconEntry::fromArray($entry) ?? throw new LogicException('Malformed entry.');
+}
+
+/**
+ * Found icons built from entries written in the cache's array shape.
+ *
+ * @param  array<array-key, array<string, mixed>>  $entries  Entries keyed by requested name.
+ */
+function foundIcons(array $entries): FoundIcons
+{
+    return new FoundIcons(array_map(entryFrom(...), $entries));
 }
 
 /**
