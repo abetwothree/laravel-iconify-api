@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Log;
  * @phpstan-import-type TIconSetData from \AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconFinder
  * @phpstan-import-type TAlias from \AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconFinder
  * @phpstan-import-type TIconData from \AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconFinder
+ * @phpstan-import-type TFoundIcons from \AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconFinder
  * @phpstan-import-type TIconDefaults from \AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconFinder
  */
 class IconFinder implements IconFinderContract
@@ -50,7 +51,7 @@ class IconFinder implements IconFinderContract
      *
      * @param  TIconSetData  $iconsData
      * @param  array<int, string>  $icons
-     * @return array<string, TIconData>
+     * @return TFoundIcons
      */
     public function findInData(string $prefix, array $iconsData, array $icons): array
     {
@@ -61,7 +62,7 @@ class IconFinder implements IconFinderContract
             'defaults' => $this->extractRootDefaults($iconsData),
         ];
 
-        /** @var array<string, TIconData> $iconsResponse */
+        /** @var TFoundIcons $iconsResponse */
         $iconsResponse = [];
 
         $rejectUnsafe = config()->boolean('iconify-api.reject_unsafe_bodies', false);

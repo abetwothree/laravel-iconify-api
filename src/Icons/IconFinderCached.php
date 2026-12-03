@@ -32,10 +32,11 @@ class IconFinderCached implements IconFinderContract
 
         $foundIcons = $this->iconFinder->find($prefix, $cachedIcons['not_found']);
 
+        // PHP keys an icon named `24` as an int, which setIcon() would reject and array_merge() would renumber.
         foreach ($foundIcons as $icon => $iconData) {
-            $this->cacheRepository->setIcon($set, $icon, $iconData);
+            $this->cacheRepository->setIcon($set, (string) $icon, $iconData);
         }
 
-        return array_merge($cachedIcons['found'], $foundIcons);
+        return array_replace($cachedIcons['found'], $foundIcons);
     }
 }

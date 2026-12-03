@@ -14,7 +14,7 @@ use AbeTwoThree\LaravelIconifyApi\IconSets\IconSetResolver;
 use Illuminate\Support\Facades\Log;
 
 /**
- * @phpstan-import-type TIconData from IconFinderContract
+ * @phpstan-import-type TFoundIcons from IconFinderContract
  * @phpstan-import-type TIconSetData from IconFinderContract
  * @phpstan-import-type TIconSetInfoSummary from IconSetInfoSummaryFinderContract
  *
@@ -50,7 +50,7 @@ class RemoteIconSets
      * When nothing requested is cached and the hosts cannot serve it, rethrows the caller's exception unchanged.
      *
      * @param  array<int, string>  $icons
-     * @return array<string, TIconData>
+     * @return TFoundIcons
      *
      * @throws IconSetNotFoundException When the prefix is unsafe, or no name is cached and none can be fetched.
      */
@@ -208,7 +208,7 @@ class RemoteIconSets
      * Builds a not-found entry for each name the hosts could not be asked for.
      *
      * @param  array<int, string>  $icons
-     * @return array<string, TIconData>
+     * @return TFoundIcons
      */
     protected function unfetched(array $icons): array
     {

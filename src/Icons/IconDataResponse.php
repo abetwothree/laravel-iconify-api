@@ -9,7 +9,7 @@ use AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconSetInfoSummaryFinder as Ic
 
 /**
  * @phpstan-import-type TIconSetInfoSummary from IconSetInfoSummaryFinderContract
- * @phpstan-import-type TIconData from IconFinderContract
+ * @phpstan-import-type TFoundIcons from IconFinderContract
  * @phpstan-import-type TIcons from IconFinderContract
  * @phpstan-import-type TAliases from IconFinderContract
  * @phpstan-import-type TNotFound from IconFinderContract
@@ -49,7 +49,7 @@ class IconDataResponse
 
     /**
      * @param  TIconSetInfoSummary  $iconSetInfo
-     * @param  array<string, TIconData>  $icons
+     * @param  TFoundIcons  $icons
      * @return TIconResponse
      */
     protected function flattenIconResponse(array $iconSetInfo, array $icons): array
@@ -58,9 +58,10 @@ class IconDataResponse
         $iconSetInfo['aliases'] = [];
         $iconSetInfo['not_found'] = [];
 
+        // array_merge() would renumber an icon named `24`, which PHP keys as an int.
         foreach ($icons as $icon) {
-            $iconSetInfo['aliases'] = array_merge($iconSetInfo['aliases'], $icon['aliases']);
-            $iconSetInfo['icons'] = array_merge($iconSetInfo['icons'], $icon['icons']);
+            $iconSetInfo['aliases'] = array_replace($iconSetInfo['aliases'], $icon['aliases']);
+            $iconSetInfo['icons'] = array_replace($iconSetInfo['icons'], $icon['icons']);
             $iconSetInfo['not_found'] = array_merge($iconSetInfo['not_found'], ($icon['not_found'] ?? []));
         }
 

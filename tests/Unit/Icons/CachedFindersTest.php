@@ -12,6 +12,7 @@ use AbeTwoThree\LaravelIconifyApi\Icons\IconSetInfoFinder;
 use AbeTwoThree\LaravelIconifyApi\Icons\IconSetInfoFinderCached;
 use AbeTwoThree\LaravelIconifyApi\Icons\IconSetInfoSummaryFinder;
 use AbeTwoThree\LaravelIconifyApi\Icons\IconSetInfoSummaryFinderCached;
+use AbeTwoThree\LaravelIconifyApi\IconSets\Contracts\IconSetResolver as IconSetResolverContract;
 use AbeTwoThree\LaravelIconifyApi\IconSets\IconSet;
 use AbeTwoThree\LaravelIconifyApi\IconSets\IconSetNotFoundException;
 
@@ -119,3 +120,19 @@ it('resolves the set before it reads the cache', function (string $contract, arr
 
     expect(fn () => app($contract)->find(...$arguments))->toThrow(IconSetNotFoundException::class);
 })->with('rejected prefixes');
+
+it('caches and returns an icon whose name is a number under that name', function () {
+    config()->set('iconify-api.cache_store', 'array');
+    $root = temporaryDirectory();
+    writeSplitSet($root, 'nums', ['24' => ['body' => '<g/>'], 'a' => ['body' => '<path/>']]);
+    useIconSources([['source' => 'path', 'path' => $root]]);
+    $finder = new IconFinderCached(app(IconFinder::class), new CacheRepository, app(IconSetResolverContract::class));
+
+    $fetched = $finder->find('nums', ['a', '24']);
+    $cached = $finder->find('nums', ['24', 'b']);
+
+    expect(array_keys($fetched))->toBe(['a', 24])
+        ->and($fetched['24']['icons'])->toBe(['24' => ['body' => '<g/>']])
+        ->and(array_keys($cached))->toBe([24, 'b'])
+        ->and($cached['24'])->toBe($fetched['24']);
+});

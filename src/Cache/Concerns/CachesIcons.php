@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Cache;
 
 /**
  * @phpstan-import-type TIconData from IconFinderContract
+ * @phpstan-import-type TFoundIcons from IconFinderContract
  */
 trait CachesIcons
 {
@@ -31,7 +32,7 @@ trait CachesIcons
 
     /**
      * @param  array<int,string>  $icons
-     * @return array{found: array<string, TIconData>, not_found: array<int, string>}
+     * @return array{found: TFoundIcons, not_found: array<int, string>}
      */
     public function getIcons(IconSet $set, array $icons): array
     {
