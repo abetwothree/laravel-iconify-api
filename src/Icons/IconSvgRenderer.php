@@ -9,6 +9,8 @@ use AbeTwoThree\LaravelIconifyApi\Icons\Support\IconDataResolver;
 use AbeTwoThree\LaravelIconifyApi\Icons\Support\IconifySvgBuilder;
 use AbeTwoThree\LaravelIconifyApi\Icons\Support\IconRotation;
 use AbeTwoThree\LaravelIconifyApi\Icons\Support\SvgIdReplacer;
+use BackedEnum;
+use InvalidArgumentException;
 use Stringable;
 
 /**
@@ -100,11 +102,13 @@ class IconSvgRenderer
     }
 
     /**
+     * Render an icon as an SVG string, or an empty string when it cannot be found.
+     *
      * @param  array<string, mixed>  $options
      */
-    public function render(string $name, array $options = []): string
+    public function render(string|BackedEnum $name, array $options = []): string
     {
-        $parsedName = $this->parseIconName($name);
+        $parsedName = $this->parseIconName($this->iconName($name));
 
         if ($parsedName === null) {
             return '';
@@ -135,6 +139,26 @@ class IconSvgRenderer
         }
 
         return $this->buildSvg($resolvedIcon, $options, $parsedName);
+    }
+
+    /**
+     * Normalise an icon name or a string-backed enum case to the `prefix:name` string.
+     *
+     * @throws InvalidArgumentException When the enum case is backed by an int.
+     */
+    protected function iconName(string|BackedEnum $name): string
+    {
+        if (is_string($name)) {
+            return $name;
+        }
+
+        if (! is_string($name->value)) {
+            throw new InvalidArgumentException(
+                $name::class.'::'.$name->name." is backed by an int. Icon enums must be backed by a 'prefix:name' string."
+            );
+        }
+
+        return $name->value;
     }
 
     /**

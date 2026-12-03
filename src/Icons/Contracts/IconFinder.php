@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace AbeTwoThree\LaravelIconifyApi\Icons\Contracts;
 
+use AbeTwoThree\LaravelIconifyApi\IconSets\IconSetNotFoundException;
+
 /**
  * Shapes for the icon set data this package reads and the responses it returns.
  *
@@ -44,8 +46,8 @@ namespace AbeTwoThree\LaravelIconifyApi\Icons\Contracts;
  * @phpstan-type TAliases = array<string, TAlias>
  * @phpstan-type TNotFound = array<int, string>
  * @phpstan-type TIconSetData = array{
- *      prefix: string,
- *      lastModified: int,
+ *      prefix?: int|float|string|null,
+ *      lastModified?: int|float|string|null,
  *      icons: TIcons,
  *      aliases: TAliases,
  *      left?: int|float|string|null,
@@ -76,8 +78,12 @@ namespace AbeTwoThree\LaravelIconifyApi\Icons\Contracts;
 interface IconFinder
 {
     /**
+     * Finds each named icon in a set, with the aliases it needs, or lists it under `not_found`.
+     *
      * @param  array<int, string>  $icons
      * @return array<string, TIconData>
+     *
+     * @throws IconSetNotFoundException When no configured source holds the set.
      */
     public function find(string $prefix, array $icons): array;
 }
