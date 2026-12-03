@@ -67,40 +67,50 @@ missing set.
 
 ## 6. Code that used removed extension points
 
-Detection: app code calls any of these.
+Detection: app code does any of these.
 
-- `LaravelIconifyApi::iconsLocation()`, `fullSetLocation()`, `fullSetsJsonLocation()`, `singleSetLocation()`,
-  `singleSetJsonLocation()`, or the static `$fullSetFolder` and `$singleSetFolder`.
-- `Icons\Contracts\IconSetsFileFinder`, `Icons\IconSetsFileFinder` or `Icons\IconSetsFileFinderCached`.
-- `CacheRepository::getFileSet()` or `setFileSet()`.
-- Code that reads the arrays `IconFinder::find()` or `CacheRepository::getIcons()` returned, calls `setIcon()` with an
-  array, implements the `IconFinder` contract, or imports the `TIconData`, `TFoundIcons`, `TIconSetInfoSummary`,
-  `TIconSetInfo`, `TIconInfoCollection` or `TIconResponse` PHPStan type.
-- `CacheRepository::getRemotePrefixList()` or `setRemotePrefixList()`, or `RemoteIconSetClient::icons()`.
-- `IconifySvgBuilder::build()`, or a subclass of `IconSvgRenderer` or `ComposerIconSetsSource` that overrides or calls
-  `parseIconName()`, `buildAutomaticClasses()`, `buildSvg()` or `installed()`.
+- Calls `LaravelIconifyApi::iconsLocation()`, `fullSetLocation()`, `fullSetsJsonLocation()`, `singleSetLocation()`,
+  `singleSetJsonLocation()`, or reads the static `$fullSetFolder` and `$singleSetFolder`.
+- Uses `Icons\Contracts\IconSetsFileFinder`, `Icons\IconSetsFileFinder` or `Icons\IconSetsFileFinderCached`.
+- Calls `CacheRepository::getFileSet()` or `setFileSet()`.
+- Reads the arrays `IconFinder::find()`, `IconFinder::findInData()`, `RemoteIconSets::find()` or
+  `CacheRepository::getIcons()` returned, or calls `setIcon()` or `IconDataResolver::resolve()` with an array.
+- Implements the `IconFinder`, `IconSetInfoFinder` or `IconSetInfoSummaryFinder` contract.
+- Calls `summarize()`, `IconDataResponse::get()`, `RemoteIconSets::summary()`, `CollectionInfo::get()` or
+  `CollectionsInfo::get()`, or the `CacheRepository` info and summary getters and setters.
+- Calls `CacheRepository::getRemotePrefixList()` or `setRemotePrefixList()`, or `RemoteIconSetClient::icons()`.
+- Calls `IconifySvgBuilder::build()`.
+- Imports the `TIconData`, `TFoundIcons`, `TIconSetInfoSummary`, `TIconSetInfo`, `TIconInfoCollection`,
+  `TIconResponse`, `TRemotePrefixList` or `TRemoteFetch` PHPStan type.
+- Subclasses `IconFinder`, `IconDataResolver`, `IconDataResponse`, `IconSetInfoSummaryFinder`, `RemoteIconSets`,
+  `IconSvgRenderer` or `ComposerIconSetsSource` and overrides or calls a protected member that changed (see the last
+  paragraph of this step).
 
 To find where a set lives, resolve `AbeTwoThree\LaravelIconifyApi\IconSets\Contracts\IconSetResolver` and call
 `resolve($prefix)`. The returned `IconSet` has `iconsFile` and `infoFile`. The `CacheRepository` icon and info
 methods now take that `IconSet` where they took a prefix string.
 
-`IconFinder::find()` and `IconFinder::findInData()` return an `AbeTwoThree\LaravelIconifyApi\Data\FoundIcons` of
-`IconEntry` objects. `CacheRepository::getIcons()` returns `CachedIcons`, whose `missing` lists the names that weren't
-cached. `setIcon()` takes an `IconEntry`. `IconDataResolver::resolve()` takes an `IconEntry`. A custom `IconFinder`
-must return `FoundIcons`. The `TIconData` and `TFoundIcons` PHPStan types are gone from
-`Icons\Contracts\IconFinder`. Use `IconEntry` (shape `TIconEntryArray`) and `FoundIcons` instead.
-
-`IconSetInfoSummaryFinder::find()` and `summarize()` return an `AbeTwoThree\LaravelIconifyApi\Data\IconSetSummary`, and
-`IconDataResponse::get()` returns an `IconResponse`. Their `TIconSetInfoSummary` and `TIconResponse` PHPStan types are
-gone. `lastModified` is null when the set has no truthy one, where the array left the key out. The `CacheRepository`
-summary getter and setter use `IconSetSummary`. `summarize()` drops a root value its field cannot hold, such as a
-boolean `width`, where it used to copy it.
+`IconFinder::find()`, `IconFinder::findInData()` and `RemoteIconSets::find()` return an
+`AbeTwoThree\LaravelIconifyApi\Data\FoundIcons` of `IconEntry` objects. `CacheRepository::getIcons()` returns
+`CachedIcons`, whose `missing` lists the names that weren't cached. `setIcon()` takes an `IconEntry`.
+`IconDataResolver::resolve()` takes an `IconEntry`. A custom `IconFinder` must return `FoundIcons`. The `TIconData` and
+`TFoundIcons` PHPStan types are gone from `Icons\Contracts\IconFinder`. Use `IconEntry` (shape `TIconEntryArray`) and
+`FoundIcons` instead.
 
 `IconSetInfoFinder::find()`, `CollectionInfo::get()` and each value of `CollectionsInfo::get()` return an
-`AbeTwoThree\LaravelIconifyApi\Data\IconSetInfo`. Its `prefix` is always a string: when the info names none, or one
-that is not a string, it is the requested prefix. Its `info` array holds every key the set's info has, unvalidated.
-The `CacheRepository` info getter and setter use `IconSetInfo`. The `TIconSetInfo` and `TIconInfoCollection` PHPStan
-types are gone.
+`AbeTwoThree\LaravelIconifyApi\Data\IconSetInfo`. Its `prefix` is always a string: when the info names none, or one that
+is not a string, it is the requested prefix. Its `info` array holds every key the set's info has, unvalidated.
+`CollectionsInfo::get()` returns an array keyed by `array-key`, because a digits-only prefix becomes an int key, so read
+the prefix from `$info->prefix`, not from the key. A custom `IconSetInfoFinder` must return `IconSetInfo`. The
+`CacheRepository` info getter and setter use `IconSetInfo`. The `TIconSetInfo` and `TIconInfoCollection` PHPStan types
+are gone.
+
+`IconSetInfoSummaryFinder::find()`, `summarize()` and `RemoteIconSets::summary()` return an
+`AbeTwoThree\LaravelIconifyApi\Data\IconSetSummary`, and `IconDataResponse::get()` returns an `IconResponse`. A custom
+`IconSetInfoSummaryFinder` must return `IconSetSummary`. Their `TIconSetInfoSummary` and `TIconResponse` PHPStan types
+are gone. `lastModified` is null when the set has no truthy one, where the array left the key out. The `CacheRepository`
+summary getter and setter use `IconSetSummary`. `summarize()` drops a root value its field cannot hold, such as a
+boolean `width`, where it used to copy it, so `/iconify/api/{prefix}.json` now leaves that key out for a malformed set.
 
 `CacheRepository::getRemotePrefixList()` returns an `AbeTwoThree\LaravelIconifyApi\Data\RemotePrefixList`, and
 `setRemotePrefixList()` now takes `(string $hostsToken, RemotePrefixList $list)` where it took
@@ -111,9 +121,19 @@ with those keys.
 
 `IconifySvgBuilder::build()` returns an `AbeTwoThree\LaravelIconifyApi\Data\IconBuildResult` with `attributes`,
 `viewBox` and `body` properties, where it returned an array with those keys. `json_encode()` and `toArray()` give the
-old array. Subclasses of `IconSvgRenderer` receive an `IconName` (`provider`, `prefix`, `name`) from `parseIconName()`,
-`buildAutomaticClasses()` and `buildSvg()`. Subclasses of `ComposerIconSetsSource` receive an `InstalledIconSetPackage`
-(`package`, `path`, `prefix`) from `installed()`. These protected methods used arrays.
+old array. In `IconSvgRenderer`, `parseIconName()` returns an `IconName` (`provider`, `prefix`, `name`), and
+`buildAutomaticClasses()` and `buildSvg()` take one as an argument. In `ComposerIconSetsSource`, `installed()` returns
+`InstalledIconSetPackage` objects (`package`, `path`, `prefix`), and `$installed` holds them. These protected members
+used arrays.
+
+Subclasses meet these protected changes. In `IconFinder`, `appendAliasChain()` takes `array &$icons, array &$aliases`
+where it took `array &$iconResponse`, and `hasUnsafeBody()` takes an `IconEntry`. In `IconDataResolver`,
+`resolveChain()` takes an `IconEntry`. In `IconDataResponse`, `flattenIconResponse()` takes
+`(IconSetSummary $summary, FoundIcons $found)` and returns an `IconResponse`, and `iconsUnderRoot()` takes
+`(IconEntry $entry, IconSetSummary $summary)`. In `RemoteIconSets`, `fetch()` returns a `?FetchedIconSet` (`data` and
+`summary`) where it returned an array, `unfetched()` returns `FoundIcons`, `rememberFallbackSummary()` takes
+`FoundIcons`, and `$summaries` and `$fallbackSummaries` hold `IconSetSummary` objects. The protected constant
+`IconSetInfoSummaryFinder::PROPS_TO_COPY` is gone, and so is the `TRemoteFetch` PHPStan type.
 
 ## 7. Smaller changes
 
