@@ -340,3 +340,18 @@ it('reports an icon with no body as not found', function () {
         'not_found' => ['broken'],
     ]);
 });
+
+it('finds icons and aliases in icon set data held in memory', function () {
+    $data = ['prefix' => 'x', 'width' => 20, 'height' => 20,
+        'icons' => ['a' => ['body' => '<path d="M0 0"/>']],
+        'aliases' => ['b' => ['parent' => 'a', 'hFlip' => true], 'loop' => ['parent' => 'loop']]];
+
+    $found = app(IconFinder::class)->findInData('x', $data, ['a', 'b', 'loop', 'nope']);
+
+    expect($found['a']['icons'])->toHaveKey('a')
+        ->and($found['a']['defaults'])->toBe(['width' => 20, 'height' => 20])
+        ->and($found['b']['aliases'])->toHaveKey('b')
+        ->and($found['b']['icons'])->toHaveKey('a')
+        ->and($found['loop']['not_found'])->toBe(['loop'])
+        ->and($found['nope']['not_found'])->toBe(['nope']);
+});

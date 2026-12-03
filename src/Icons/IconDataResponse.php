@@ -40,8 +40,9 @@ class IconDataResponse
      */
     public function get(string $prefix, array $icons): array
     {
-        $iconSetInfo = $this->iconSetInfoSummaryFinder->find($prefix);
+        // Icons first: a remote set's summary is cached while its icons are fetched, saving a round trip.
         $foundIcons = $this->iconFinder->find($prefix, $icons);
+        $iconSetInfo = $this->iconSetInfoSummaryFinder->find($prefix);
 
         return $this->flattenIconResponse($iconSetInfo, $foundIcons);
     }
