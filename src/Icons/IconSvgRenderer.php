@@ -4,16 +4,16 @@ declare(strict_types=1);
 
 namespace AbeTwoThree\LaravelIconifyApi\Icons;
 
+use AbeTwoThree\LaravelIconifyApi\Data\IconName;
 use AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconFinder as IconFinderContract;
 use AbeTwoThree\LaravelIconifyApi\Icons\Support\IconDataResolver;
 use AbeTwoThree\LaravelIconifyApi\Icons\Support\IconifySvgBuilder;
 use AbeTwoThree\LaravelIconifyApi\Icons\Support\IconRotation;
 use AbeTwoThree\LaravelIconifyApi\Icons\Support\SvgIdReplacer;
+use BackedEnum;
+use InvalidArgumentException;
 use Stringable;
 
-/**
- * @phpstan-import-type TIconData from \AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconFinder
- */
 class IconSvgRenderer
 {
     /**
@@ -100,35 +100,28 @@ class IconSvgRenderer
     }
 
     /**
+     * Render an icon as an SVG string, or an empty string when it cannot be found.
+     *
      * @param  array<string, mixed>  $options
      */
-    public function render(string $name, array $options = []): string
+    public function render(string|BackedEnum $name, array $options = []): string
     {
-        $parsedName = $this->parseIconName($name);
+        $parsedName = $this->parseIconName($this->iconName($name));
 
         if ($parsedName === null) {
             return '';
         }
 
-        $prefix = $parsedName['prefix'];
-        $iconName = $parsedName['name'];
+        $prefix = $parsedName->prefix;
+        $iconName = $parsedName->name;
 
-        $foundIcons = $this->iconFinder->find($prefix, [$iconName]);
+        $entry = $this->iconFinder->find($prefix, [$iconName])->get($iconName);
 
-        if (! isset($foundIcons[$iconName])) {
+        if ($entry === null || ! $entry->isFound()) {
             return '';
         }
 
-        /** @var TIconData $iconData */
-        $iconData = $foundIcons[$iconName];
-
-        if (! empty($iconData['not_found'])) {
-            return '';
-        }
-
-        $setDefaults = $iconData['defaults'] ?? [];
-
-        $resolvedIcon = $this->iconDataResolver->resolve($iconData, $iconName, $setDefaults);
+        $resolvedIcon = $this->iconDataResolver->resolve($entry, $iconName, $entry->defaults ?? []);
 
         if ($resolvedIcon === null) {
             return '';
@@ -138,9 +131,29 @@ class IconSvgRenderer
     }
 
     /**
-     * @return array{provider: string, prefix: string, name: string}|null
+     * Normalise an icon name or a string-backed enum case to the `prefix:name` string.
+     *
+     * @throws InvalidArgumentException When the enum case is backed by an int.
      */
-    protected function parseIconName(string $name): ?array
+    protected function iconName(string|BackedEnum $name): string
+    {
+        if (is_string($name)) {
+            return $name;
+        }
+
+        if (! is_string($name->value)) {
+            throw new InvalidArgumentException(
+                $name::class.'::'.$name->name." is backed by an int. Icon enums must be backed by a 'prefix:name' string."
+            );
+        }
+
+        return $name->value;
+    }
+
+    /**
+     * Splits an icon name into provider, prefix and name, or returns null when it is malformed.
+     */
+    protected function parseIconName(string $name): ?IconName
     {
         if (blank($name)) {
             return null;
@@ -182,11 +195,7 @@ class IconSvgRenderer
                 $resolvedProvider = $provider;
             }
 
-            return [
-                'provider' => $resolvedProvider,
-                'prefix' => $prefix,
-                'name' => $iconName,
-            ];
+            return new IconName($resolvedProvider, $prefix, $iconName);
         }
 
         $dashSeparated = explode('-', $value);
@@ -202,18 +211,15 @@ class IconSvgRenderer
             return null;
         }
 
-        return [
-            'provider' => $provider,
-            'prefix' => $prefix,
-            'name' => $iconName,
-        ];
+        return new IconName($provider, $prefix, $iconName);
     }
 
     /**
-     * @param  array{provider: string, prefix: string, name: string}|null  $parsedName
+     * Builds the `iconify` classes an icon gets from its provider and prefix.
+     *
      * @return array<int, string>
      */
-    protected function buildAutomaticClasses(?array $parsedName): array
+    protected function buildAutomaticClasses(?IconName $parsedName): array
     {
         if ($parsedName === null) {
             return [];
@@ -221,23 +227,24 @@ class IconSvgRenderer
 
         $classes = ['iconify'];
 
-        if ($parsedName['provider'] !== '') {
-            $classes[] = 'iconify--'.$parsedName['provider'];
+        if ($parsedName->provider !== '') {
+            $classes[] = 'iconify--'.$parsedName->provider;
         }
 
-        if ($parsedName['prefix'] !== '') {
-            $classes[] = 'iconify--'.$parsedName['prefix'];
+        if ($parsedName->prefix !== '') {
+            $classes[] = 'iconify--'.$parsedName->prefix;
         }
 
         return $classes;
     }
 
     /**
+     * Builds the SVG markup for a resolved icon from the render options.
+     *
      * @param  array<string, mixed>  $icon
      * @param  array<string, mixed>  $options
-     * @param  array{provider: string, prefix: string, name: string}|null  $parsedName
      */
-    protected function buildSvg(array $icon, array $options, ?array $parsedName = null): string
+    protected function buildSvg(array $icon, array $options, ?IconName $parsedName = null): string
     {
         // Configured defaults are merged before anything is read out of the options so
         // that `inline.defaults` drives customisations (width, rotate, flip, inline) as
@@ -245,8 +252,8 @@ class IconSvgRenderer
         $options = $this->mergeDefaultAttributes($options, $this->buildAutomaticClasses($parsedName));
 
         $buildResult = $this->svgBuilder->build($icon, $this->extractCustomisations($options));
-        $renderAttributes = $buildResult['attributes'];
-        $renderBody = $this->svgIdReplacer->replace($buildResult['body']);
+        $renderAttributes = $buildResult->attributes;
+        $renderBody = $this->svgIdReplacer->replace($buildResult->body);
 
         $inline = $this->narrowTruthy($options['inline'] ?? false);
 

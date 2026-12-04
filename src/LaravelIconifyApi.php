@@ -5,52 +5,16 @@ declare(strict_types=1);
 namespace AbeTwoThree\LaravelIconifyApi;
 
 use AbeTwoThree\LaravelIconifyApi\Icons\IconSvgRenderer;
+use AbeTwoThree\LaravelIconifyApi\IconSets\Contracts\IconSetResolver as IconSetResolverContract;
+use BackedEnum;
 use Exception;
 use Illuminate\Support\Str;
-use Symfony\Component\Finder\Finder;
 
-/**
- * @phpstan-type TPrefixes = array<int,string>
- */
 class LaravelIconifyApi
 {
-    public static string $fullSetFolder = '@iconify';
-
-    public static string $singleSetFolder = '@iconify-json';
-
-    public function iconsLocation(): string
-    {
-        return config()->string('iconify-api.icons_location');
-    }
-
-    public function fullSetLocation(): string
-    {
-        return $this->iconsLocation().'/'.self::$fullSetFolder;
-    }
-
-    public function fullSetsJsonLocation(): string
-    {
-        return $this->fullSetLocation().'/json/json';
-    }
-
-    public function singleSetLocation(): string
-    {
-        return $this->iconsLocation().'/'.self::$singleSetFolder;
-    }
-
-    public function singleSetJsonLocation(string $prefix, string $type = 'icons'): string
-    {
-        $root = $this->singleSetLocation().'/'.$prefix.'/';
-
-        return match ($type) {
-            'icons' => $root.'icons.json',
-            'info' => $root.'info.json',
-            'metadata' => $root.'metadata.json',
-            'chars' => $root.'chars.json',
-            default => throw new Exception("Unknown icon set file type: {$type}"),
-        };
-    }
-
+    /**
+     * The cache store the package uses: `cache_store`, else the app's default store.
+     */
     public function cacheStore(): string
     {
         $store = config()->get('iconify-api.cache_store') ?? config()->get('cache.default');
@@ -62,6 +26,9 @@ class LaravelIconifyApi
         return $store;
     }
 
+    /**
+     * The domain the API routes answer on, or null for any host.
+     */
     public function domain(): ?string
     {
         $domain = config()->get('iconify-api.route_domain');
@@ -73,6 +40,9 @@ class LaravelIconifyApi
         return $domain === '' ? null : $domain;
     }
 
+    /**
+     * The URL path the API routes live under.
+     */
     public function path(): string
     {
         return Str::finish(config()->string('iconify-api.route_path'), '/').'api';
@@ -83,51 +53,20 @@ class LaravelIconifyApi
      *
      * @param  array<string, mixed>  $options
      */
-    public function icon(string $name, array $options = []): string
+    public function icon(string|BackedEnum $name, array $options = []): string
     {
         return app(IconSvgRenderer::class)->render($name, $options);
     }
 
     /**
-     * Every icon set prefix installed under the icons location.
+     * Every icon set prefix the configured sources hold, each once, sorted as strings.
      *
-     * Deliberately not memoised: a static memo outlives the container reset on Octane and
-     * friends, freezing `/collections` at whatever the first worker request saw. Two
-     * directory listings are cheap next to the JSON reads every caller goes on to do.
+     * Resolves the scoped resolver on each call: the facade keeps this object for the worker's life on Octane.
      *
-     * @return TPrefixes
+     * @return list<string>
      */
     public function prefixes(): array
     {
-        $prefixes = [];
-
-        if (is_dir($this->singleSetLocation())) {
-            $finder = new Finder;
-            $finder->directories()->in($this->singleSetLocation());
-
-            foreach ($finder as $folder) {
-                $prefixes[] = $folder->getFilename();
-            }
-        }
-
-        if (is_dir($this->fullSetsJsonLocation())) {
-            $finder = new Finder;
-            $finder->files()->in($this->fullSetsJsonLocation())->name('*.json');
-
-            foreach ($finder as $file) {
-                $prefix = $file->getBasename('.json');
-                if (in_array($prefix, $prefixes, true)) {
-                    continue;
-                }
-
-                $prefixes[] = $prefix;
-            }
-        }
-
-        // SORT_STRING, because SORT_REGULAR compares two numeric-looking prefixes as
-        // numbers — and `1e2`, `100` and `9` are all names matchIconName accepts.
-        sort($prefixes, SORT_STRING);
-
-        return $prefixes;
+        return app(IconSetResolverContract::class)->prefixes();
     }
 }

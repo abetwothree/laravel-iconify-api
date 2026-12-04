@@ -115,3 +115,41 @@ it('rejects an icons parameter that is not a string', function (string $route) {
     ['iconify-api.set-icons-json.show'],
     ['iconify-api.set-json.show'],
 ]);
+
+it('answers with an icon whose name is a number under that name', function (string $route, string $store) {
+    config()->set('iconify-api.cache_store', $store);
+    $root = temporaryDirectory();
+    writeSplitSet($root, 'nums', ['24' => ['body' => '<g/>'], 'a' => ['body' => '<path/>']]);
+    useIconSources([['source' => 'path', 'path' => $root]]);
+
+    $response = test()->get(route($route, ['set' => 'nums', 'icons' => 'a,24']));
+
+    $response->assertOk();
+    expect(array_keys($response->json('icons')))->toBe(['a', 24])
+        ->and($response->json('icons.24.body'))->toBe('<g/>');
+})->with([
+    ['iconify-api.set-icons-json.show'],
+    ['iconify-api.set-json.show'],
+])->with([
+    'cached' => 'array',
+    'uncached' => '',
+]);
+
+it('answers and renders for a set whose root holds a value the summary cannot', function (string $route) {
+    $root = temporaryDirectory();
+    writeSplitSet($root, 'odd', ['a' => ['body' => '<path/>']]);
+    file_put_contents($root.'/odd/icons.json', json_encode([
+        'prefix' => 'odd', 'width' => true, 'height' => 24, 'icons' => ['a' => ['body' => '<path/>']], 'aliases' => [],
+    ], JSON_THROW_ON_ERROR));
+    useIconSources([['source' => 'path', 'path' => $root]]);
+
+    $response = test()->get(route($route, ['set' => 'odd', 'icons' => 'a']));
+
+    $response->assertOk();
+    expect($response->json())->not->toHaveKey('width')
+        ->and($response->json('height'))->toBe(24)
+        ->and(icon('odd:a'))->toContain('<path/>');
+})->with([
+    ['iconify-api.set-icons-json.show'],
+    ['iconify-api.set-json.show'],
+]);

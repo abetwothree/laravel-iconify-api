@@ -70,6 +70,39 @@ final class IconRotation
     }
 
     /**
+     * Reduce a rotation to the `switch` case iconToSVG() would take, 0 through 3.
+     *
+     * That `switch` has integer cases, so a non-integral value like 1.5 matches none and
+     * rotates nothing; casting to int would turn it into a 90 degree rotation instead.
+     * Returning 0 there is exact rather than a fallback — case 0 emits no transform and
+     * leaves the box unswapped, which is what no-match produces.
+     */
+    public static function normalise(int|float $value): int
+    {
+        if (is_float($value) && (! is_finite($value) || fmod($value, 1.0) !== 0.0)) {
+            return 0;
+        }
+
+        $rotation = self::modulo($value);
+
+        if ($rotation < 0) {
+            $rotation += 4;
+        }
+
+        return (int) $rotation;
+    }
+
+    /**
+     * JavaScript's `% 4` on a rotation: the sign of the dividend is kept, and so is
+     * any fraction. Integers stay integers so that a merged `rotate` is not silently
+     * widened to a float.
+     */
+    public static function modulo(int|float $value): int|float
+    {
+        return is_float($value) ? fmod($value, 4.0) : $value % 4;
+    }
+
+    /**
      * JavaScript's `value || 0`, keeping the operand's type so that add() below knows
      * whether it is adding or concatenating.
      */
@@ -186,39 +219,6 @@ final class IconRotation
         }
 
         return $trimmed + 0;
-    }
-
-    /**
-     * Reduce a rotation to the `switch` case iconToSVG() would take, 0 through 3.
-     *
-     * That `switch` has integer cases, so a non-integral value like 1.5 matches none and
-     * rotates nothing; casting to int would turn it into a 90 degree rotation instead.
-     * Returning 0 there is exact rather than a fallback — case 0 emits no transform and
-     * leaves the box unswapped, which is what no-match produces.
-     */
-    public static function normalise(int|float $value): int
-    {
-        if (is_float($value) && (! is_finite($value) || fmod($value, 1.0) !== 0.0)) {
-            return 0;
-        }
-
-        $rotation = self::modulo($value);
-
-        if ($rotation < 0) {
-            $rotation += 4;
-        }
-
-        return (int) $rotation;
-    }
-
-    /**
-     * JavaScript's `% 4` on a rotation: the sign of the dividend is kept, and so is
-     * any fraction. Integers stay integers so that a merged `rotate` is not silently
-     * widened to a float.
-     */
-    public static function modulo(int|float $value): int|float
-    {
-        return is_float($value) ? fmod($value, 4.0) : $value % 4;
     }
 
     /**
