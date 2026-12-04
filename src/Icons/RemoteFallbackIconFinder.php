@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace AbeTwoThree\LaravelIconifyApi\Icons;
 
+use AbeTwoThree\LaravelIconifyApi\Data\FoundIcons;
 use AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconFinder as IconFinderContract;
 use AbeTwoThree\LaravelIconifyApi\IconSets\IconSetNotFoundException;
 use AbeTwoThree\LaravelIconifyApi\IconSets\Remote\RemoteIconSets;
@@ -19,7 +20,7 @@ class RemoteFallbackIconFinder implements IconFinderContract
     ) {}
 
     /** {@inheritDoc} */
-    public function find(string $prefix, array $icons): array
+    public function find(string $prefix, array $icons): FoundIcons
     {
         try {
             return $this->inner->find($prefix, $icons);

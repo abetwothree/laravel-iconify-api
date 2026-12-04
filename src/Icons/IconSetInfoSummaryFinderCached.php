@@ -5,12 +5,10 @@ declare(strict_types=1);
 namespace AbeTwoThree\LaravelIconifyApi\Icons;
 
 use AbeTwoThree\LaravelIconifyApi\Cache\CacheRepository;
+use AbeTwoThree\LaravelIconifyApi\Data\IconSetSummary;
 use AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconSetInfoSummaryFinder as IconSetInfoSummaryFinderContract;
 use AbeTwoThree\LaravelIconifyApi\IconSets\Contracts\IconSetResolver as IconSetResolverContract;
 
-/**
- * @phpstan-import-type TIconSetInfoSummary from IconSetInfoSummaryFinderContract
- */
 class IconSetInfoSummaryFinderCached implements IconSetInfoSummaryFinderContract
 {
     /**
@@ -23,11 +21,10 @@ class IconSetInfoSummaryFinderCached implements IconSetInfoSummaryFinderContract
     ) {}
 
     /** {@inheritDoc} */
-    public function find(string $prefix): array
+    public function find(string $prefix): IconSetSummary
     {
         $set = $this->resolver->resolve($prefix);
 
-        /** @var TIconSetInfoSummary|null $iconSetInfo */
         $iconSetInfo = $this->cacheRepository->getIconSetInfoSummary($set);
 
         if ($iconSetInfo === null) {

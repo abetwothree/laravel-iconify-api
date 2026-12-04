@@ -4,36 +4,26 @@ declare(strict_types=1);
 
 namespace AbeTwoThree\LaravelIconifyApi\Cache\Concerns;
 
-use AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconSetInfoSummaryFinder as IconSetInfoSummaryFinderContract;
+use AbeTwoThree\LaravelIconifyApi\Data\IconSetSummary;
 use AbeTwoThree\LaravelIconifyApi\IconSets\IconSet;
 use Illuminate\Support\Facades\Cache;
 
-/**
- * @phpstan-import-type TIconSetInfoSummary from IconSetInfoSummaryFinderContract
- */
 trait CacheIconSetInfoSummary
 {
     /**
-     * @return TIconSetInfoSummary|null
+     * Reads a set's cached summary, or null when none is cached or the stored value is malformed.
      */
-    public function getIconSetInfoSummary(IconSet $set): ?array
+    public function getIconSetInfoSummary(IconSet $set): ?IconSetSummary
     {
-        /** @var TIconSetInfoSummary|null $data */
-        $data = Cache::store($this->store)->get($this->iconSetInfoSummaryKey($set));
-
-        if (! is_array($data)) {
-            return null;
-        }
-
-        return $data;
+        return IconSetSummary::fromArray(Cache::store($this->store)->get($this->iconSetInfoSummaryKey($set)));
     }
 
     /**
-     * @param  TIconSetInfoSummary  $iconSetSummary
+     * Caches a set's summary in its array form, because a store may refuse to hold objects.
      */
-    public function setIconSetInfoSummary(IconSet $set, array $iconSetSummary): void
+    public function setIconSetInfoSummary(IconSet $set, IconSetSummary $summary): void
     {
-        $this->putFound($this->iconSetInfoSummaryKey($set), $iconSetSummary);
+        $this->putFound($this->iconSetInfoSummaryKey($set), $summary->toArray());
     }
 
     /**

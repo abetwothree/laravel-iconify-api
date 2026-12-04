@@ -149,9 +149,9 @@ it('covers build output with unset keywords', function () {
         'height' => 'none',
     ]);
 
-    expect($result['attributes']['viewBox'])->toBe('0 0 20 10');
-    expect($result['attributes'])->not->toHaveKey('width');
-    expect($result['attributes'])->not->toHaveKey('height');
+    expect($result->attributes['viewBox'])->toBe('0 0 20 10');
+    expect($result->attributes)->not->toHaveKey('width');
+    expect($result->attributes)->not->toHaveKey('height');
 });
 
 it('preserves fractional icon dimensions', function () {
@@ -163,9 +163,9 @@ it('preserves fractional icon dimensions', function () {
         'height' => 16,
     ]);
 
-    expect($result['attributes']['viewBox'])->toBe('0 0 20.5 16');
-    expect($result['attributes']['width'])->toBe('1.29em');
-    expect($result['viewBox'])->toBe([0, 0, 20.5, 16]);
+    expect($result->attributes['viewBox'])->toBe('0 0 20.5 16');
+    expect($result->attributes['width'])->toBe('1.29em');
+    expect($result->viewBox)->toBe([0, 0, 20.5, 16]);
 });
 
 it('preserves fractional offsets through a rotation', function () {
@@ -179,7 +179,7 @@ it('preserves fractional offsets through a rotation', function () {
         'height' => 25,
     ], ['rotate' => 1]);
 
-    expect($result['attributes']['viewBox'])->toBe('1.5 0.5 25 24');
+    expect($result->attributes['viewBox'])->toBe('1.5 0.5 25 24');
 });
 
 it('does not fatal when the resolved box height is zero', function () {
@@ -191,9 +191,9 @@ it('does not fatal when the resolved box height is zero', function () {
         'height' => 0,
     ]);
 
-    expect($result['attributes']['viewBox'])->toBe('0 0 24 0');
-    expect($result['attributes']['width'])->toBe('1em');
-    expect($result['attributes']['height'])->toBe('1em');
+    expect($result->attributes['viewBox'])->toBe('0 0 24 0');
+    expect($result->attributes['width'])->toBe('1em');
+    expect($result->attributes['height'])->toBe('1em');
 });
 
 it('does not fatal when the resolved box width is zero', function () {
@@ -205,7 +205,7 @@ it('does not fatal when the resolved box width is zero', function () {
         'height' => 24,
     ], ['width' => '2em']);
 
-    expect($result['attributes']['viewBox'])->toBe('0 0 0 24');
-    expect($result['attributes']['width'])->toBe('2em');
-    expect($result['attributes']['height'])->toBe('2em');
+    expect($result->attributes['viewBox'])->toBe('0 0 0 24');
+    expect($result->attributes['width'])->toBe('2em');
+    expect($result->attributes['height'])->toBe('2em');
 });

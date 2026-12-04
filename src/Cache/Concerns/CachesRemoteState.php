@@ -4,11 +4,9 @@ declare(strict_types=1);
 
 namespace AbeTwoThree\LaravelIconifyApi\Cache\Concerns;
 
+use AbeTwoThree\LaravelIconifyApi\Data\RemotePrefixList;
 use Illuminate\Support\Facades\Cache;
 
-/**
- * @phpstan-type TRemotePrefixList = array{prefixes: list<string>, refresh_after: int}
- */
 trait CachesRemoteState
 {
     /**
@@ -18,45 +16,20 @@ trait CachesRemoteState
 
     /**
      * Reads the prefix list the remote hosts last returned, or null when none is cached or the entry is malformed.
-     *
-     * @return TRemotePrefixList|null
      */
-    public function getRemotePrefixList(string $hostsToken): ?array
+    public function getRemotePrefixList(string $hostsToken): ?RemotePrefixList
     {
-        $data = Cache::store($this->store)->get($this->remoteStateKey($hostsToken, 'prefixes'));
-        $stored = is_array($data) ? ($data['prefixes'] ?? null) : null;
-        $refreshAfter = is_array($data) ? ($data['refresh_after'] ?? null) : null;
-
-        if (! is_array($stored) || ! array_is_list($stored) || ! is_int($refreshAfter)) {
-            return null;
-        }
-
-        $prefixes = [];
-
-        foreach ($stored as $prefix) {
-            if (! is_string($prefix)) {
-                return null;
-            }
-
-            $prefixes[] = $prefix;
-        }
-
-        return ['prefixes' => $prefixes, 'refresh_after' => $refreshAfter];
+        return RemotePrefixList::fromArray(Cache::store($this->store)->get($this->remoteStateKey($hostsToken, 'prefixes')));
     }
 
     /**
      * Stores the remote prefix list with the time after which it should be fetched again.
      *
      * Kept forever, not for a TTL, so the last good list outlives a failed refresh.
-     *
-     * @param  list<string>  $prefixes
      */
-    public function setRemotePrefixList(string $hostsToken, array $prefixes, int $refreshAfter): void
+    public function setRemotePrefixList(string $hostsToken, RemotePrefixList $list): void
     {
-        Cache::store($this->store)->forever(
-            $this->remoteStateKey($hostsToken, 'prefixes'),
-            ['prefixes' => $prefixes, 'refresh_after' => $refreshAfter],
-        );
+        Cache::store($this->store)->forever($this->remoteStateKey($hostsToken, 'prefixes'), $list->toArray());
     }
 
     /**

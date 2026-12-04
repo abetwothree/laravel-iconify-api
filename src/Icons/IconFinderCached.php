@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace AbeTwoThree\LaravelIconifyApi\Icons;
 
 use AbeTwoThree\LaravelIconifyApi\Cache\CacheRepository;
+use AbeTwoThree\LaravelIconifyApi\Data\FoundIcons;
 use AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconFinder as IconFinderContract;
 use AbeTwoThree\LaravelIconifyApi\IconSets\Contracts\IconSetResolver as IconSetResolverContract;
 
@@ -20,23 +21,22 @@ class IconFinderCached implements IconFinderContract
     ) {}
 
     /** {@inheritDoc} */
-    public function find(string $prefix, array $icons): array
+    public function find(string $prefix, array $icons): FoundIcons
     {
         $set = $this->resolver->resolve($prefix);
 
         $cachedIcons = $this->cacheRepository->getIcons($set, $icons);
 
-        if (count($cachedIcons['not_found']) === 0) {
-            return $cachedIcons['found'];
+        if ($cachedIcons->missing === []) {
+            return $cachedIcons->found;
         }
 
-        $foundIcons = $this->iconFinder->find($prefix, $cachedIcons['not_found']);
+        $foundIcons = $this->iconFinder->find($prefix, $cachedIcons->missing);
 
-        // PHP keys an icon named `24` as an int, which setIcon() would reject and array_merge() would renumber.
-        foreach ($foundIcons as $icon => $iconData) {
-            $this->cacheRepository->setIcon($set, (string) $icon, $iconData);
+        foreach ($foundIcons as $icon => $entry) {
+            $this->cacheRepository->setIcon($set, $icon, $entry);
         }
 
-        return array_replace($cachedIcons['found'], $foundIcons);
+        return $cachedIcons->found->merge($foundIcons);
     }
 }

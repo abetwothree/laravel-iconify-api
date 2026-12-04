@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use AbeTwoThree\LaravelIconifyApi\Data\IconEntry;
 use AbeTwoThree\LaravelIconifyApi\Icons\IconFinder;
 use AbeTwoThree\LaravelIconifyApi\Icons\Support\IconDataResolver;
 use AbeTwoThree\LaravelIconifyApi\Icons\Support\IconifySvgBuilder;
@@ -37,17 +38,17 @@ $mode = $payload['mode'];
 /**
  * Resolves a found icon and prints its built SVG as JSON, or null when there is nothing to render.
  *
- * @param  array<string, mixed>|null  $iconData  The finder's entry for the name.
+ * @param  IconEntry|null  $entry  The finder's entry for the name.
  * @param  array<string, mixed>  $customisations  Iconify customisations to build with.
  */
-function renderFound(?array $iconData, string $name, array $customisations): never
+function renderFound(?IconEntry $entry, string $name, array $customisations): never
 {
-    if ($iconData === null || ! empty($iconData['not_found'])) {
+    if ($entry === null || ! $entry->isFound()) {
         echo json_encode(null, JSON_THROW_ON_ERROR);
         exit(0);
     }
 
-    $icon = (new IconDataResolver)->resolve($iconData, $name, $iconData['defaults'] ?? []);
+    $icon = (new IconDataResolver)->resolve($entry, $name, $entry->defaults ?? []);
 
     if ($icon === null) {
         echo json_encode(null, JSON_THROW_ON_ERROR);
@@ -130,7 +131,7 @@ if ($mode === 'icon-data') {
 
     @unlink($tempFile);
 
-    renderFound($found[$name] ?? null, $name, $customisations);
+    renderFound($found->get($name), $name, $customisations);
 }
 
 if ($mode === 'remote-icon-data') {
@@ -165,7 +166,7 @@ if ($mode === 'remote-icon-data') {
     };
 
     $found = (new IconFinder($resolver))->findInData($prefix, $response, [$name]);
-    renderFound($found[$name] ?? null, $name, $customisations);
+    renderFound($found->get($name), $name, $customisations);
 }
 
 fwrite(STDERR, "Unsupported mode\n");

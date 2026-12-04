@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace AbeTwoThree\LaravelIconifyApi\Icons\Support;
 
+use AbeTwoThree\LaravelIconifyApi\Data\IconBuildResult;
+
 class IconifySvgBuilder
 {
     /**
@@ -29,13 +31,8 @@ class IconifySvgBuilder
      *
      * @param  array<string, mixed>  $icon
      * @param  array<string, mixed>  $customisations
-     * @return array{
-     *     attributes: array{viewBox:string, width?:string, height?:string},
-     *     viewBox: array{0:int|float,1:int|float,2:int|float,3:int|float},
-     *     body:string,
-     * }
      */
-    public function build(array $icon, array $customisations = []): array
+    public function build(array $icon, array $customisations = []): IconBuildResult
     {
         $fullIcon = $this->normaliseIcon($icon);
         $fullCustomisations = $this->normaliseCustomisations($customisations);
@@ -82,11 +79,7 @@ class IconifySvgBuilder
             $attributes['height'] = (string) $height;
         }
 
-        return [
-            'attributes' => $attributes,
-            'viewBox' => [$box['left'], $box['top'], $boxWidth, $boxHeight],
-            'body' => $body,
-        ];
+        return new IconBuildResult($attributes, [$box['left'], $box['top'], $boxWidth, $boxHeight], $body);
     }
 
     /**

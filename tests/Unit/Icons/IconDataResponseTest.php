@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use AbeTwoThree\LaravelIconifyApi\Data\FoundIcons;
+use AbeTwoThree\LaravelIconifyApi\Data\IconSetSummary;
 use AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconFinder;
 use AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconSetInfoSummaryFinder;
 use AbeTwoThree\LaravelIconifyApi\Icons\IconDataResponse;
@@ -15,48 +17,43 @@ use AbeTwoThree\LaravelIconifyApi\Icons\IconDataResponse;
  */
 function iconResponseOver(array $entries, array $root): array
 {
-    $finder = new class($entries) implements IconFinder
+    $found = foundIcons($entries);
+
+    $finder = new class($found) implements IconFinder
     {
         /**
          * Holds the entries to answer with.
-         *
-         * @param  array<string, array<string, mixed>>  $entries
          */
-        public function __construct(private readonly array $entries) {}
+        public function __construct(private readonly FoundIcons $found) {}
 
         /**
          * Answers with the held entries for any names.
          *
          * @param  array<int, string>  $icons
-         * @return array<string, array<string, mixed>>
          */
-        public function find(string $prefix, array $icons): array
+        public function find(string $prefix, array $icons): FoundIcons
         {
-            return $this->entries;
+            return $this->found;
         }
     };
 
-    $summaryFinder = new class($root) implements IconSetInfoSummaryFinder
+    $summaryFinder = new class(IconSetSummary::fromArray($root) ?? throw new LogicException('Malformed summary.')) implements IconSetInfoSummaryFinder
     {
         /**
          * Holds the root to answer with.
-         *
-         * @param  array<string, mixed>  $root
          */
-        public function __construct(private readonly array $root) {}
+        public function __construct(private readonly IconSetSummary $root) {}
 
         /**
          * Answers with the held root for any prefix.
-         *
-         * @return array<string, mixed>
          */
-        public function find(string $prefix): array
+        public function find(string $prefix): IconSetSummary
         {
             return $this->root;
         }
     };
 
-    return (new IconDataResponse($finder, $summaryFinder))->get('remote', array_keys($entries));
+    return (new IconDataResponse($finder, $summaryFinder))->get('remote', array_keys($entries))->toArray();
 }
 
 it('gives icons the dimension their entry was found under when the response root differs', function () {

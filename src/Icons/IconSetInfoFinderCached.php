@@ -5,12 +5,10 @@ declare(strict_types=1);
 namespace AbeTwoThree\LaravelIconifyApi\Icons;
 
 use AbeTwoThree\LaravelIconifyApi\Cache\CacheRepository;
+use AbeTwoThree\LaravelIconifyApi\Data\IconSetInfo;
 use AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconSetInfoFinder as IconSetInfoFinderContract;
 use AbeTwoThree\LaravelIconifyApi\IconSets\Contracts\IconSetResolver as IconSetResolverContract;
 
-/**
- * @phpstan-import-type TIconSetInfo from IconSetInfoFinderContract
- */
 class IconSetInfoFinderCached implements IconSetInfoFinderContract
 {
     /**
@@ -23,7 +21,7 @@ class IconSetInfoFinderCached implements IconSetInfoFinderContract
     ) {}
 
     /** {@inheritDoc} */
-    public function find(string $prefix): array
+    public function find(string $prefix): IconSetInfo
     {
         $set = $this->resolver->resolve($prefix);
         $cachedInfo = $this->cacheRepository->getIconSetInfo($set);

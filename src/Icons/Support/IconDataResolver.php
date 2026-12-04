@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace AbeTwoThree\LaravelIconifyApi\Icons\Support;
 
+use AbeTwoThree\LaravelIconifyApi\Data\IconEntry;
+
 /**
  * Port of Iconify's icon resolution pipeline.
  *
@@ -14,7 +16,6 @@ namespace AbeTwoThree\LaravelIconifyApi\Icons\Support;
  *
  * @phpstan-import-type TIcon from \AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconFinder
  * @phpstan-import-type TAlias from \AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconFinder
- * @phpstan-import-type TIconData from \AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconFinder
  */
 class IconDataResolver
 {
@@ -77,13 +78,12 @@ class IconDataResolver
     /**
      * Resolve an icon name against icon/alias data, then merge icon set root defaults.
      *
-     * @param  TIconData  $iconData
      * @param  array<string, mixed>  $setDefaults
      * @return TIcon|null
      */
-    public function resolve(array $iconData, string $name, array $setDefaults = []): ?array
+    public function resolve(IconEntry $entry, string $name, array $setDefaults = []): ?array
     {
-        $resolved = $this->resolveChain($iconData, $name, []);
+        $resolved = $this->resolveChain($entry, $name, []);
 
         if ($resolved === null) {
             return null;
@@ -136,11 +136,10 @@ class IconDataResolver
      * `rotate` of `'1'` into `'1' + 0` = `'10'`, a half turn; nesting the other way round
      * gives `0 + '1'` = `'01'`, a quarter turn.
      *
-     * @param  TIconData  $iconData
      * @param  array<int, string>  $visited
      * @return array<string, mixed>|null
      */
-    protected function resolveChain(array $iconData, string $name, array $visited): ?array
+    protected function resolveChain(IconEntry $entry, string $name, array $visited): ?array
     {
         /** @var array<int, array<string, mixed>> $chain */
         $chain = [];
@@ -153,26 +152,26 @@ class IconDataResolver
 
             $visited[] = $current;
 
-            if (isset($iconData['icons'][$current])) {
-                $chain[] = $iconData['icons'][$current];
+            if (isset($entry->icons[$current])) {
+                $chain[] = $entry->icons[$current];
 
                 break;
             }
 
-            if (! isset($iconData['aliases'][$current])) {
+            if (! isset($entry->aliases[$current])) {
                 return null;
             }
 
             /** @var TAlias $alias */
-            $alias = $iconData['aliases'][$current];
+            $alias = $entry->aliases[$current];
             $chain[] = $alias;
             $current = $alias['parent'];
         }
 
         $resolved = [];
 
-        foreach ($chain as $entry) {
-            $resolved = $this->mergeIconData($entry, $resolved);
+        foreach ($chain as $link) {
+            $resolved = $this->mergeIconData($link, $resolved);
         }
 
         return $resolved;

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace AbeTwoThree\LaravelIconifyApi\IconSets\Sources;
 
+use AbeTwoThree\LaravelIconifyApi\Data\InstalledIconSetPackage;
 use AbeTwoThree\LaravelIconifyApi\IconSets\Contracts\IconSetSource;
 use AbeTwoThree\LaravelIconifyApi\IconSets\Contracts\InstalledPackages;
 use AbeTwoThree\LaravelIconifyApi\IconSets\IconSet;
@@ -20,7 +21,7 @@ class ComposerIconSetsSource implements IconSetSource
     /**
      * Memoised install paths and prefixes; sources live as long as the scoped resolver, so this is per request.
      *
-     * @var list<array{package: string, path: string, prefix: string}>|null
+     * @var list<InstalledIconSetPackage>|null
      */
     protected ?array $installed = null;
 
@@ -45,7 +46,7 @@ class ComposerIconSetsSource implements IconSetSource
         }
 
         foreach ($this->installed() as $entry) {
-            $set = $entry['prefix'] === $prefix ? $this->packageSet($entry['package'], $entry['path'], $prefix) : null;
+            $set = $entry->prefix === $prefix ? $this->packageSet($entry->package, $entry->path, $prefix) : null;
 
             if ($set !== null) {
                 return $set;
@@ -65,8 +66,8 @@ class ComposerIconSetsSource implements IconSetSource
         $prefixes = [];
 
         foreach ($this->installed() as $entry) {
-            if (is_file($entry['path'].'/icons.json')) {
-                $prefixes[] = $entry['prefix'];
+            if (is_file($entry->path.'/icons.json')) {
+                $prefixes[] = $entry->prefix;
             }
         }
 
@@ -108,7 +109,7 @@ class ComposerIconSetsSource implements IconSetSource
     /**
      * Reads every `iconify-set` package's install path and prefix once.
      *
-     * @return list<array{package: string, path: string, prefix: string}>
+     * @return list<InstalledIconSetPackage>
      */
     protected function installed(): array
     {
@@ -122,7 +123,7 @@ class ComposerIconSetsSource implements IconSetSource
             $path = $this->packages->installPath($package);
 
             if ($path !== null) {
-                $installed[] = ['package' => $package, 'path' => $path, 'prefix' => $this->packagePrefix($package, $path)];
+                $installed[] = new InstalledIconSetPackage($package, $path, $this->packagePrefix($package, $path));
             }
         }
 
