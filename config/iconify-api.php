@@ -58,10 +58,10 @@ return [
     */
 
     'sources' => [
-        ['source' => 'npm-icon-sets', 'path' => base_path('node_modules')],
-        ['source' => 'npm-collection', 'path' => base_path('node_modules')],
         ['source' => 'composer-icon-sets'],
         ['source' => 'composer-collection'],
+        ['source' => 'npm-icon-sets', 'path' => base_path('node_modules')],
+        ['source' => 'npm-collection', 'path' => base_path('node_modules')],
         // ['source' => 'path', 'path' => resource_path('icons')],
         // ['source' => App\Icons\MyIconSetSource::class],
     ],
