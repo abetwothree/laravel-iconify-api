@@ -10,7 +10,7 @@ if (! function_exists('icon')) {
      *
      * @param  array<string, mixed>  $options
      */
-    function icon(string $name, array $options = []): string
+    function icon(string|BackedEnum $name, array $options = []): string
     {
         return LaravelIconifyApi::icon($name, $options);
     }

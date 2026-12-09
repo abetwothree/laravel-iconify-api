@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace AbeTwoThree\LaravelIconifyApi\Icons\Support;
 
+use AbeTwoThree\LaravelIconifyApi\Data\IconEntry;
+
 /**
  * Port of Iconify's icon resolution pipeline.
  *
@@ -14,7 +16,6 @@ namespace AbeTwoThree\LaravelIconifyApi\Icons\Support;
  *
  * @phpstan-import-type TIcon from \AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconFinder
  * @phpstan-import-type TAlias from \AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconFinder
- * @phpstan-import-type TIconData from \AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconFinder
  */
 class IconDataResolver
 {
@@ -51,15 +52,38 @@ class IconDataResolver
     ];
 
     /**
+     * JavaScript's `!!value`, which mergeTransformations() and IconSetInfoSummaryFinder depend on.
+     *
+     * The float branch is not redundant: the strict comparisons are type-sensitive, so
+     * `0.0 !== 0` and a float zero would read as truthy — an icon set written
+     * `"hFlip": 0.0` would mirror an icon upstream leaves alone. `NAN` needs the same
+     * branch, being falsy in JavaScript but passing every strict comparison here.
+     *
+     * Loose comparison is not the fix: `'0' != 0` is false in PHP 8 but `'0'` is truthy
+     * in JavaScript, which introduces the opposite bug. The parity harness cannot cover
+     * this either — `JSON.stringify` emits a float zero as `0`, so only a hand-written
+     * icon set can carry one.
+     *
+     * @phpstan-assert-if-true !null $value
+     */
+    public static function truthy(mixed $value): bool
+    {
+        if (is_float($value)) {
+            return $value !== 0.0 && ! is_nan($value);
+        }
+
+        return $value !== null && $value !== false && $value !== 0 && $value !== '';
+    }
+
+    /**
      * Resolve an icon name against icon/alias data, then merge icon set root defaults.
      *
-     * @param  TIconData  $iconData
      * @param  array<string, mixed>  $setDefaults
      * @return TIcon|null
      */
-    public function resolve(array $iconData, string $name, array $setDefaults = []): ?array
+    public function resolve(IconEntry $entry, string $name, array $setDefaults = []): ?array
     {
-        $resolved = $this->resolveChain($iconData, $name, []);
+        $resolved = $this->resolveChain($entry, $name, []);
 
         if ($resolved === null) {
             return null;
@@ -69,57 +93,6 @@ class IconDataResolver
         $merged = $this->mergeIconData($setDefaults, $resolved);
 
         return $merged;
-    }
-
-    /**
-     * Fold an alias chain the way internalGetIconData() does: seed with
-     * `mergeIconData(self, {})`, then fold each ancestor in nearest-first, always as the
-     * *parent* operand (packages/utils/src/icon-set/get-icon.ts:6-14).
-     *
-     * The seeding merge against an empty array is not a no-op. It is what makes a string
-     * `rotate` of `'1'` into `'1' + 0` = `'10'`, a half turn; nesting the other way round
-     * gives `0 + '1'` = `'01'`, a quarter turn.
-     *
-     * @param  TIconData  $iconData
-     * @param  array<int, string>  $visited
-     * @return array<string, mixed>|null
-     */
-    protected function resolveChain(array $iconData, string $name, array $visited): ?array
-    {
-        /** @var array<int, array<string, mixed>> $chain */
-        $chain = [];
-        $current = $name;
-
-        while (true) {
-            if (in_array($current, $visited, true)) {
-                return null;
-            }
-
-            $visited[] = $current;
-
-            if (isset($iconData['icons'][$current])) {
-                $chain[] = $iconData['icons'][$current];
-
-                break;
-            }
-
-            if (! isset($iconData['aliases'][$current])) {
-                return null;
-            }
-
-            /** @var TAlias $alias */
-            $alias = $iconData['aliases'][$current];
-            $chain[] = $alias;
-            $current = $alias['parent'];
-        }
-
-        $resolved = [];
-
-        foreach ($chain as $entry) {
-            $resolved = $this->mergeIconData($entry, $resolved);
-        }
-
-        return $resolved;
     }
 
     /**
@@ -155,6 +128,56 @@ class IconDataResolver
     }
 
     /**
+     * Fold an alias chain the way internalGetIconData() does: seed with
+     * `mergeIconData(self, {})`, then fold each ancestor in nearest-first, always as the
+     * *parent* operand (packages/utils/src/icon-set/get-icon.ts:6-14).
+     *
+     * The seeding merge against an empty array is not a no-op. It is what makes a string
+     * `rotate` of `'1'` into `'1' + 0` = `'10'`, a half turn; nesting the other way round
+     * gives `0 + '1'` = `'01'`, a quarter turn.
+     *
+     * @param  array<int, string>  $visited
+     * @return array<string, mixed>|null
+     */
+    protected function resolveChain(IconEntry $entry, string $name, array $visited): ?array
+    {
+        /** @var array<int, array<string, mixed>> $chain */
+        $chain = [];
+        $current = $name;
+
+        while (true) {
+            if (in_array($current, $visited, true)) {
+                return null;
+            }
+
+            $visited[] = $current;
+
+            if (isset($entry->icons[$current])) {
+                $chain[] = $entry->icons[$current];
+
+                break;
+            }
+
+            if (! isset($entry->aliases[$current])) {
+                return null;
+            }
+
+            /** @var TAlias $alias */
+            $alias = $entry->aliases[$current];
+            $chain[] = $alias;
+            $current = $alias['parent'];
+        }
+
+        $resolved = [];
+
+        foreach ($chain as $link) {
+            $resolved = $this->mergeIconData($link, $resolved);
+        }
+
+        return $resolved;
+    }
+
+    /**
      * @param  array<string, mixed>  $parent
      * @param  array<string, mixed>  $child
      * @return array<string, mixed>
@@ -163,11 +186,11 @@ class IconDataResolver
     {
         $result = [];
 
-        if ($this->truthy($parent['hFlip'] ?? null) !== $this->truthy($child['hFlip'] ?? null)) {
+        if (self::truthy($parent['hFlip'] ?? null) !== self::truthy($child['hFlip'] ?? null)) {
             $result['hFlip'] = true;
         }
 
-        if ($this->truthy($parent['vFlip'] ?? null) !== $this->truthy($child['vFlip'] ?? null)) {
+        if (self::truthy($parent['vFlip'] ?? null) !== self::truthy($child['vFlip'] ?? null)) {
             $result['vFlip'] = true;
         }
 
@@ -182,27 +205,5 @@ class IconDataResolver
         }
 
         return $result;
-    }
-
-    /**
-     * JavaScript's `!!value`, which the flip merge above depends on.
-     *
-     * The float branch is not redundant: the strict comparisons are type-sensitive, so
-     * `0.0 !== 0` and a float zero would read as truthy — an icon set written
-     * `"hFlip": 0.0` would mirror an icon upstream leaves alone. `NAN` needs the same
-     * branch, being falsy in JavaScript but passing every strict comparison here.
-     *
-     * Loose comparison is not the fix: `'0' != 0` is false in PHP 8 but `'0'` is truthy
-     * in JavaScript, which introduces the opposite bug. The parity harness cannot cover
-     * this either — `JSON.stringify` emits a float zero as `0`, so only a hand-written
-     * icon set can carry one.
-     */
-    protected function truthy(mixed $value): bool
-    {
-        if (is_float($value)) {
-            return $value !== 0.0 && ! is_nan($value);
-        }
-
-        return $value !== null && $value !== false && $value !== 0 && $value !== '';
     }
 }
