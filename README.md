@@ -14,7 +14,7 @@ Its responses follow the [Node Iconify API](https://github.com/iconify/api), and
 
 On-demand icons work with Livewire, Inertia and plain Blade views. One component renders any icon, and the browser fetches only the icons a page shows.
 
-The package also renders Iconify icons to inline SVG in PHP code and Blade views.
+The package also renders Iconify icons to inline SVG in PHP code and Blade views similarly to [Blade UI Kit](https://github.com/blade-ui-kit/blade-ui-kit).
 
 ## Also by me
 
@@ -75,14 +75,14 @@ On the icon set routes and `/iconify/api/collection`, an icon set that no source
 
 To show on-demand icons, follow Iconify's [on-demand docs](https://iconify.design/docs/icon-components/) and use any of its component libraries.
 
-You also need the icon set data. Install it with npm or Composer:
+You also need the icon set data. Install it with Composer or npm:
 
 | | One set | Every set |
 | --- | --- | --- |
-| npm | `npm install @iconify-json/{prefix}` | `npm install @iconify/json` |
-| Composer | `composer require iconify-set/{prefix}` | `composer require iconify/json` |
+| Composer | [`composer require iconify-set/{prefix}`](https://packagist.org/packages/iconify-set/) | [`composer require iconify/json`](https://packagist.org/packages/iconify/json) |
+| npm | [`npm install @iconify-json/{prefix}`](https://www.npmjs.com/org/iconify-json) | [`npm install @iconify/json`](https://www.npmjs.com/package/@iconify/json) |
 
-For example, `npm install @iconify-json/heroicons` or `composer require iconify-set/heroicons` installs the Heroicons set. Prefer single sets, because the full collection installs every Iconify set. The package works with any mix of the four. [Icon set sources](#icon-set-sources) explains where it looks and in what order. See Iconify's [icon data docs](https://iconify.design/docs/icons/icon-data.html#sources) for more about the packages.
+For example, `composer require iconify-set/heroicons` or `npm install @iconify-json/heroicons` installs the Heroicons set. Prefer single sets, because the full collection installs every Iconify collection set. The package works with any mix of the four. [Icon set sources](#icon-set-sources) explains where it looks and in what order. See Iconify's [icon data docs](https://iconify.design/docs/icons/icon-data.html#sources) for more about the packages.
 
 ### Content Security Policy
 
@@ -143,21 +143,22 @@ Any string-backed enum whose values are `prefix:name` strings works. An int-back
 In Blade:
 
 ```blade
-{!! icon('heroicons:clock') !!}
-
 @use('function AbeTwoThree\LaravelIconifyApi\icon')
+
 {!! icon('heroicons:clock') !!}
+```
+
+Or using the facade, you can call `LaravelIconifyApi::icon()` directly in your Blade templates.
+
+```blade
+@use('AbeTwoThree\LaravelIconifyApi\Facades\LaravelIconifyApi')
 
 {!! LaravelIconifyApi::icon('heroicons:clock') !!}
 ```
 
-`@use('function …')` needs Laravel 12.11 or later. All three entry points return a raw SVG string, so Blade must print it with `{!! !!}`. `{{ }}` would escape the markup.
+`@use('function …')` needs Laravel 12.11 or later. All three entry points return a raw SVG string, so Blade must print it with `{!! !!}`. Using `{{ }}` would escape the SVG markup.
 
-They are plain autoloaded code, so PHPStan and your IDE find them without stubs.
-
-The helpers and the facade are always available. `iconify-api.enabled` turns off the API routes, `@iconify` and `<x-icon>`.
-
-Pass SVG attributes as the second argument:
+You can pass SVG attributes as the second argument to the helper or facade method:
 
 ```php
 $svg = icon('heroicons:clock', [
@@ -168,14 +169,13 @@ $svg = icon('heroicons:clock', [
 
 ### Using a different helper name
 
-Earlier versions renamed the helper through config. That is gone, because a function declared at boot is invisible to static analysis, and declaring it meant writing a file on every boot.
-
 To get a different name, write a thin wrapper in your app:
 
 ```php
 <?php
 
 use AbeTwoThree\LaravelIconifyApi\Facades\LaravelIconifyApi;
+use BackedEnum;
 
 if (! function_exists('iconify_svg')) {
 	/**
@@ -193,7 +193,7 @@ Then autoload the file from `composer.json`:
 ```json
 "autoload": {
 	"files": [
-		"app/helpers.php"
+		"app/helpers.php" // The path to your helper file
 	]
 }
 ```
@@ -358,10 +358,10 @@ Turning it on or off takes effect at once, with no `cache:clear`. Each setting h
 
 The package looks for an icon set in an ordered list of sources and uses the first one that holds its prefix. The default order is:
 
-1. `npm-icon-sets`: single npm sets, `node_modules/@iconify-json/{prefix}`.
-2. `npm-collection`: the full npm collection, `node_modules/@iconify/json`.
-3. `composer-icon-sets`: Composer packages of type `iconify-set`, such as `iconify-set/{prefix}`.
-4. `composer-collection`: the full Composer collection, `iconify/json`.
+1. `composer-icon-sets`: Composer packages of type `iconify-set`, such as `iconify-set/{prefix}`.
+2. `composer-collection`: the full Composer collection, `iconify/json`.
+3. `npm-icon-sets`: single npm sets, `node_modules/@iconify-json/{prefix}`.
+4. `npm-collection`: the full npm collection, `node_modules/@iconify/json`.
 
 So the package reads a set installed through both npm and Composer from npm. `/iconify/api/collections` and `LaravelIconifyApi::prefixes()` list each prefix once, whichever sources hold it.
 
@@ -460,7 +460,7 @@ Installing the set is still the better fix: `composer require iconify-set/{prefi
 
 #### Which sets go remote
 
-Only a prefix that no source holds, and that a host lists at `{host}/collections`. A made-up prefix sends no icon request and fails as it does without the fallback. The only request it can cause is the `/collections` request that refreshes the prefix list: once a day, or every `not_found_cache_ttl` seconds (60 when that is `0`) while that request keeps failing. An icon missing from an installed set never goes remote. `/iconify/api/collections`, `/iconify/api/collection` and `LaravelIconifyApi::prefixes()` stay local and never list remote sets.
+Only a prefix that no locally installed source holds can go remote. A made-up prefix sends no icon request and fails as it does without the fallback. The only request it can cause is the `/collections` request that refreshes the prefix list: once a day, or every `not_found_cache_ttl` seconds (60 when that is `0`) while that request keeps failing. An icon missing from an installed set never goes remote. `/iconify/api/collections`, `/iconify/api/collection` and `LaravelIconifyApi::prefixes()` stay local and never list remote sets.
 
 #### What leaves your server
 
