@@ -10,7 +10,7 @@ Version 2.0 requires Laravel 13.45 or later, or Laravel 12.x, and PHP 8.4 or lat
 
 This affects you if your published `config/iconify-api.php` still has an `icons_location` key.
 
-Version 2.0 reads icon sets from the ordered `sources` list described in [Icon set sources](../../README.md#icon-set-sources). Until 3.0, a leftover `icons_location` keeps working. While it is a non-empty string, it replaces the `path` of the `npm-icon-sets` and `npm-collection` sources. Boot then raises this `E_USER_DEPRECATED`:
+Version 2.0 reads icon sets from the ordered `sources` list described in [Icon set sources](./README.md#icon-set-sources). Until 3.0, a leftover `icons_location` keeps working. While it is a non-empty string, it replaces the `path` of the `npm-icon-sets` and `npm-collection` sources. Boot then raises this `E_USER_DEPRECATED`:
 
 ```
 The iconify-api.icons_location config was replaced by iconify-api.sources in 2.0. Its value is still used as the path of the npm sources until 3.0. Move it into iconify-api.sources and remove icons_location from config/iconify-api.php. See https://github.com/abetwothree/laravel-iconify-api#upgrading-to-20
