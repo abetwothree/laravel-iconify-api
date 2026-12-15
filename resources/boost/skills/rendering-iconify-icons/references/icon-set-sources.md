@@ -138,9 +138,9 @@ API, cached, and served by `icon()`, the facade, `<x-icon>` and the `/iconify/ap
 - Package logging is off by default. With `log_channel` (`ICONIFY_API_LOG_CHANNEL`) naming a channel from
   `config/logging.php`, each loaded set logs a `notice` once a day,
   `Icon set "{prefix}" was loaded from {host} because no configured source holds it.`, and an outage logs a
-  `warning` once per outage window. Run `composer require iconify-set/{prefix}` for every prefix the log names.
-  These limits hold across requests only while `cache_store` keeps keys: with a `null` driver store, both lines can
-  repeat on every request.
+  `warning` once per outage window. These limits hold across requests only while `cache_store` keeps keys: with a
+  `null` driver store, both lines can repeat on every request. Install every prefix the log names through a source
+  in `sources`, for example `composer require iconify-set/{prefix}` while `sources` lists `composer-icon-sets`.
 - `php artisan about --only=iconify` shows the `Remote fallback` row: `off`, `off (no cache store)`, `on: {hosts}`
   or the config error.
 - With it on, add `throttle` to `api_middleware` and set `reject_unsafe_bodies` to `true`: remote bodies are
