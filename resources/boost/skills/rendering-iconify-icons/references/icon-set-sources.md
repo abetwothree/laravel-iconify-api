@@ -136,7 +136,7 @@ API, cached, and served by `icon()`, the facade, `<x-icon>` and the `/iconify/ap
 - Cached remote icons keep serving during an outage. A redrawn icon on Iconify appears after `found_cache_ttl` or
   `php artisan cache:clear`.
 - Package logging is off by default. With `log_channel` (`ICONIFY_API_LOG_CHANNEL`) naming a channel from
-  `config/logging.php`, each loaded set logs a `notice` once a day,
+  `config/logging.php`, each loaded set logs a `notice` once a day that begins
   `Icon set "{prefix}" was loaded from {host} because no configured source holds it.`, and an outage logs a
   `warning` once per outage window. These limits hold across requests only while `cache_store` keeps keys: with a
   `null` driver store, both lines can repeat on every request. Install every prefix the log names through a source
