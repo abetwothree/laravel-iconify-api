@@ -524,7 +524,7 @@ The package writes no log lines by default, so upgrading never fills your logs. 
 ICONIFY_API_LOG_CHANNEL=stack
 ```
 
-Or set `log_channel` in `config/iconify-api.php`. Leave it unset, or set it to `null`, to keep logging off.
+Or set `log_channel` in `config/iconify-api.php`. Leave it unset, or set it to `null`, to keep logging off. Any other value must be a channel name: `true`, `false` or a number throws an `InvalidArgumentException`, which `php artisan about` also reports.
 
 The package logs three messages:
 
