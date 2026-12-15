@@ -102,9 +102,11 @@ class PackageLogger
             return;
         }
 
+        // Claim before memoising, so a cache that throws leaves nothing holding back the retry.
+        $claimed = $this->cache->claimLogMark($id, $seconds);
         $this->heldBack[$id] = $now + $seconds;
 
-        if (! $this->cache->claimLogMark($id, $seconds)) {
+        if (! $claimed) {
             return;
         }
 

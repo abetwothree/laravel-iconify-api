@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use AbeTwoThree\LaravelIconifyApi\Logging\PackageLogger;
+use Illuminate\Cache\ArrayStore;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Psr\Log\LogLevel;
 
@@ -109,6 +111,38 @@ it('logs a line again once a write that failed is fixed', function () {
 
     Log::forgetChannel('iconify-test');
     $logs = capturePackageLogs();
+    $logger->logOnce(['k'], LogLevel::WARNING, 'Kept.');
+
+    expect(loggedLines($logs))->toBe([['warning', 'Kept.', []]]);
+});
+
+it('logs a line again once a cache claim that failed is fixed', function () {
+    $logs = capturePackageLogs();
+    $store = new class extends ArrayStore
+    {
+        public bool $down = true;
+
+        /**
+         * Fails while the store is down, as a cache backend that cannot be reached would.
+         */
+        public function add(string $key, mixed $value, int $seconds): bool
+        {
+            if ($this->down) {
+                throw new RuntimeException('The cache is down.');
+            }
+
+            return $this->get($key) === null && $this->put($key, $value, $seconds);
+        }
+    };
+    Cache::extend('flaky', fn () => Cache::repository($store));
+    config()->set('cache.stores.flaky', ['driver' => 'flaky']);
+    config()->set('iconify-api.cache_store', 'flaky');
+    $logger = app(PackageLogger::class);
+
+    expect(fn () => $logger->logOnce(['k'], LogLevel::WARNING, 'Kept.'))
+        ->toThrow(RuntimeException::class, 'The cache is down.');
+
+    $store->down = false;
     $logger->logOnce(['k'], LogLevel::WARNING, 'Kept.');
 
     expect(loggedLines($logs))->toBe([['warning', 'Kept.', []]]);
