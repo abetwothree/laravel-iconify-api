@@ -7,6 +7,7 @@ namespace AbeTwoThree\LaravelIconifyApi\Logging;
 use AbeTwoThree\LaravelIconifyApi\Cache\CacheRepository;
 use Illuminate\Support\Facades\Log;
 use InvalidArgumentException;
+use Throwable;
 
 /**
  * The only way the package writes logs: silent until `iconify-api.log_channel` names a channel.
@@ -76,6 +77,8 @@ class PackageLogger
     /**
      * Writes a line unless the same key logged within the last `$seconds`, a day by default.
      *
+     * A write that throws releases its claim before rethrowing, so the next call tries the line again.
+     *
      * @param  list<string>  $key  The parts that identify the message, such as its kind and the icon set prefix.
      * @param  array<string, mixed>  $context
      */
@@ -101,8 +104,18 @@ class PackageLogger
 
         $this->heldBack[$id] = $now + $seconds;
 
-        if ($this->cache->claimLogMark($id, $seconds)) {
+        if (! $this->cache->claimLogMark($id, $seconds)) {
+            return;
+        }
+
+        try {
             $this->log($level, $message, $context);
+        } catch (Throwable $e) {
+            // A line that was never written must not hold back the retry once the channel is fixed.
+            unset($this->heldBack[$id]);
+            $this->cache->releaseLogMark($id);
+
+            throw $e;
         }
     }
 }

@@ -17,13 +17,37 @@ trait CachesLogMarks
      */
     public function claimLogMark(string $key, int $seconds): bool
     {
-        // A `null` driver store fails every add(), which would hold back every line forever.
-        if ($this->store === '' || Cache::store($this->store)->getStore() instanceof NullStore) {
+        if (! $this->keepsLogMarks()) {
             return true;
         }
 
-        $markKey = $this->boundedKey("{$this->cachePrefix}:log:".hash('sha256', $key));
+        return Cache::store($this->store)->add($this->logMarkKey($key), true, $seconds);
+    }
 
-        return Cache::store($this->store)->add($markKey, true, $seconds);
+    /**
+     * Drops a claimed mark, so the next call may write the line that this one failed to write.
+     */
+    public function releaseLogMark(string $key): void
+    {
+        if ($this->keepsLogMarks()) {
+            Cache::store($this->store)->forget($this->logMarkKey($key));
+        }
+    }
+
+    /**
+     * Whether the package's cache store keeps the marks that hold back repeated log lines.
+     */
+    protected function keepsLogMarks(): bool
+    {
+        // A `null` driver store fails every add(), which would hold back every line forever.
+        return $this->store !== '' && ! Cache::store($this->store)->getStore() instanceof NullStore;
+    }
+
+    /**
+     * Builds the cache key of the mark for a log line's repeat key.
+     */
+    protected function logMarkKey(string $key): string
+    {
+        return $this->boundedKey("{$this->cachePrefix}:log:".hash('sha256', $key));
     }
 }

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use AbeTwoThree\LaravelIconifyApi\Logging\PackageLogger;
+use Illuminate\Support\Facades\Log;
 use Psr\Log\LogLevel;
 
 beforeEach(function () {
@@ -95,6 +96,21 @@ it('keeps keys with invalid UTF-8 bytes apart, once each', function () {
     $logger->logOnce(['unsafe-body', 'x', "\xB1"], LogLevel::WARNING, 'First.');
 
     expect(loggedLines($logs))->toBe([['warning', 'First.', []], ['warning', 'Second.', []]]);
+});
+
+it('logs a line again once a write that failed is fixed', function () {
+    config()->set('iconify-api.log_channel', 'iconify-test');
+    // A directory as the file path makes StreamHandler throw, as a log path the app cannot write would.
+    config()->set('logging.channels.iconify-test', ['driver' => 'single', 'path' => __DIR__]);
+    $logger = app(PackageLogger::class);
+
+    expect(fn () => $logger->logOnce(['k'], LogLevel::WARNING, 'Kept.'))->toThrow(UnexpectedValueException::class);
+
+    Log::forgetChannel('iconify-test');
+    $logs = capturePackageLogs();
+    $logger->logOnce(['k'], LogLevel::WARNING, 'Kept.');
+
+    expect(loggedLines($logs))->toBe([['warning', 'Kept.', []]]);
 });
 
 it('marks nothing while logging is off', function () {
