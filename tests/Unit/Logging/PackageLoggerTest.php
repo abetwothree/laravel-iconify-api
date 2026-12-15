@@ -40,8 +40,9 @@ it('logs nothing while log_channel is empty or missing', function (Closure $conf
 
     expect($lines)->toHaveCount(0);
 })->with([
-    'empty' => fn () => fn () => config()->set('iconify-api.log_channel', ''),
-    'missing' => fn () => function () {
+    // A Closure-typed parameter receives each row as is, so the row itself is the callback.
+    'empty' => fn () => config()->set('iconify-api.log_channel', ''),
+    'missing' => function () {
         $config = config()->array('iconify-api');
         unset($config['log_channel']);
         config()->set('iconify-api', $config);
