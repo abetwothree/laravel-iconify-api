@@ -203,7 +203,7 @@ it('ships the four default sources in order', function () {
     $config = require dirname(__DIR__, 3).'/config/iconify-api.php';
 
     expect(array_column($config['sources'], 'source'))
-        ->toBe(['npm-icon-sets', 'npm-collection', 'composer-icon-sets', 'composer-collection']);
+        ->toBe(['composer-icon-sets', 'composer-collection', 'npm-icon-sets', 'npm-collection']);
 });
 
 it('treats a set whose prefix differs from the one asked for as a miss and tries the next source', function (string $returned) {
