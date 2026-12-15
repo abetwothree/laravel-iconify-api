@@ -86,6 +86,17 @@ it('logs different keys separately', function () {
     expect(loggedLines($logs))->toBe([['warning', 'First.', []], ['warning', 'Second.', []]]);
 });
 
+it('keeps keys with invalid UTF-8 bytes apart, once each', function () {
+    $logs = capturePackageLogs();
+    $logger = app(PackageLogger::class);
+
+    $logger->logOnce(['unsafe-body', 'x', "\xB1"], LogLevel::WARNING, 'First.');
+    $logger->logOnce(['unsafe-body', 'x', "\xB2"], LogLevel::WARNING, 'Second.');
+    $logger->logOnce(['unsafe-body', 'x', "\xB1"], LogLevel::WARNING, 'First.');
+
+    expect(loggedLines($logs))->toBe([['warning', 'First.', []], ['warning', 'Second.', []]]);
+});
+
 it('marks nothing while logging is off', function () {
     app(PackageLogger::class)->logOnce(['k'], LogLevel::WARNING, 'Unseen.');
 

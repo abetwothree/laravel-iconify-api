@@ -90,8 +90,9 @@ class PackageLogger
             return;
         }
 
-        // JSON keeps the parts apart, so ['a:b', 'c'] and ['a', 'b:c'] stay distinct keys.
-        $id = json_encode($key, JSON_THROW_ON_ERROR);
+        // serialize() is byte-safe and length-prefixes each part, so ['a:b', 'c'] and ['a', 'b:c'] stay distinct.
+        // json_encode() would throw on an icon name holding invalid UTF-8.
+        $id = serialize($key);
         $now = now()->getTimestamp();
 
         if (($this->heldBack[$id] ?? 0) > $now) {
