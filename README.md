@@ -534,7 +534,7 @@ The package logs three messages:
 | `Skipped an icon whose body failed IconBody::isSafe().` | `warning` | [`reject_unsafe_bodies`](#skipping-unsafe-icons-automatically) skipped an icon. The context names the set prefix and the icon. | Once per icon per day |
 | `The remote icon fallback could not reach any host.` | `warning` | Every remote host failed. The context names the hosts and the last error. | Once per outage window, `not_found_cache_ttl` seconds (60 when that is `0`), while every host stays down |
 
-The daily limit lives in the cache, under `{cache_key_prefix}:log:`, so `php artisan cache:clear` resets it. With `cache_store` set to `''`, the package can only skip repeats within one request.
+The daily limit lives in the cache, under `{cache_key_prefix}:log:`, so `php artisan cache:clear` resets it. With `cache_store` set to `''`, or to a store using the `null` driver, the package can only skip repeats within one request.
 
 To keep the warnings and drop the `notice`, log to a channel with a minimum level, then set `ICONIFY_API_LOG_CHANNEL=iconify`:
 

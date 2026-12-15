@@ -95,9 +95,10 @@ it('marks nothing while logging is off', function () {
     expect(loggedLines($logs))->toBe([['warning', 'Seen.', []]]);
 });
 
-it('skips repeats only within a request when there is no cache store', function () {
+it('skips repeats only within a request when no cache store keeps the marks', function (string $store) {
     $logs = capturePackageLogs();
-    config()->set('iconify-api.cache_store', '');
+    config()->set('cache.stores.discard', ['driver' => 'null']);
+    config()->set('iconify-api.cache_store', $store);
     $logger = nextRequestLogger();
 
     $logger->logOnce(['k'], LogLevel::WARNING, 'Repeated.');
@@ -108,7 +109,10 @@ it('skips repeats only within a request when there is no cache store', function 
     nextRequestLogger()->logOnce(['k'], LogLevel::WARNING, 'Repeated.');
 
     expect(loggedLines($logs))->toHaveCount(2);
-});
+})->with([
+    'no cache store' => '',
+    'a null driver store' => 'discard',
+]);
 
 it('is shared within a request only', function () {
     $logger = app(PackageLogger::class);
