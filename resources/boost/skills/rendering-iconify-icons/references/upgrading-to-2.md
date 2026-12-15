@@ -137,7 +137,8 @@ where it took `array &$iconResponse`, and `hasUnsafeBody()` takes an `IconEntry`
 `IconSetInfoSummaryFinder::PROPS_TO_COPY` is gone, and so is the `TRemoteFetch` PHPStan type.
 
 `IconFinder` and `RemoteIconSets` take an `AbeTwoThree\LaravelIconifyApi\Logging\PackageLogger` as a new last
-constructor argument. Resolve them from the container instead of building them with `new`.
+constructor argument. Resolve them from the container instead of building them with `new`. A subclass that overrides
+the constructor must accept the logger and pass it to `parent::__construct()`, or drop the override.
 
 ## 7. Smaller changes
 
@@ -146,7 +147,8 @@ constructor argument. Resolve them from the container instead of building them w
 - An app wrapper helper typed `string $name` must widen to `string|BackedEnum $name` to pass icon enums through.
 - `iconify-api.enabled = false` no longer breaks `icon()` and the facade.
 - Package logging is off by default. 1.7 logged a warning for each icon `reject_unsafe_bodies` skipped; set
-  `ICONIFY_API_LOG_CHANNEL` to a channel to keep it, now at most once per icon per day.
+  `ICONIFY_API_LOG_CHANNEL` to a channel to keep it, now at most once per icon per day. That limit needs a cache
+  store that keeps keys: with `cache_store` of `''` or a `null` driver store, it repeats on every request.
 
 ## 8. Check
 

@@ -108,7 +108,9 @@ return [
     | Off by default: the package writes no log lines. Name a channel from
     | config/logging.php, such as `stack`, to log icons skipped by
     | `reject_unsafe_bodies`, sets loaded by the remote fallback, and remote
-    | outages. A message that repeats logs at most once a day.
+    | outages. A repeated message logs at most once a day, and an outage once
+    | per outage window (`not_found_cache_ttl`). With `cache_store` set to ''
+    | or to a `null` driver store, repeats are skipped only within a request.
     |
     */
 
@@ -198,8 +200,7 @@ return [
     | loaded by the remote fallback, it comes from `hosts` instead, and
     | the fallback keeps its prefix list and outage marker under
     | {cache-prefix}:remote:{token}:{prefixes|unavailable}. Log marks, which
-    | hold back a repeated log line for a day, live under
-    | {cache-prefix}:log:{hash}.
+    | hold back a repeated log line, live under {cache-prefix}:log:{hash}.
     | While `reject_unsafe_bodies` is on, {shape-version} is `2s`.
     |
     */

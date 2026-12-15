@@ -139,6 +139,8 @@ API, cached, and served by `icon()`, the facade, `<x-icon>` and the `/iconify/ap
   `config/logging.php`, each loaded set logs a `notice` once a day,
   `Icon set "{prefix}" was loaded from {host} because no configured source holds it.`, and an outage logs a
   `warning` once per outage window. Run `composer require iconify-set/{prefix}` for every prefix the log names.
+  These limits hold across requests only while `cache_store` keeps keys: with a `null` driver store, both lines can
+  repeat on every request.
 - `php artisan about --only=iconify` shows the `Remote fallback` row: `off`, `off (no cache store)`, `on: {hosts}`
   or the config error.
 - With it on, add `throttle` to `api_middleware` and set `reject_unsafe_bodies` to `true`: remote bodies are
@@ -155,8 +157,8 @@ trust, such as one uploaded by users or delivered by a third party, can contain 
   `<embed>`, `<object>`, `<noscript>`, `<template>`, `<meta>`, or SMIL animation of `href`. It never changes the
   body and is not an HTML sanitizer.
 - `reject_unsafe_bodies` (`ICONIFY_API_REJECT_UNSAFE_BODIES=true`) runs that check on every icon of every set.
-  An icon that fails is treated as not found. With `log_channel` set, it logs a `warning` once per icon per day. It
-  takes effect without a `cache:clear`.
+  An icon that fails is treated as not found. With `log_channel` set, it logs a `warning` once per icon per day, or
+  once per request when `cache_store` is `''` or a `null` driver store. It takes effect without a `cache:clear`.
   The env value must be `true` or `false`; `1` throws an `InvalidArgumentException`.
 
 Every icon in `@iconify/json` passes the check.
