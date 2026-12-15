@@ -158,7 +158,7 @@ class RemoteIconSets
             $result = $this->client->icons($prefix, $names);
         } catch (RemoteHostsUnavailableException $e) {
             $this->cache->markRemoteHostsUnavailable($hostsToken);
-            $this->logUnreachable($e);
+            $this->logUnreachable($e, $hostsToken);
 
             return null;
         }
@@ -203,7 +203,7 @@ class RemoteIconSets
         try {
             $prefixes = $this->client->prefixes();
         } catch (RemoteHostsUnavailableException $e) {
-            $this->logUnreachable($e);
+            $this->logUnreachable($e, $hostsToken);
 
             if ($list === null) {
                 $this->cache->markRemoteHostsUnavailable($hostsToken);
@@ -243,13 +243,19 @@ class RemoteIconSets
     }
 
     /**
-     * Logs that every host failed, naming the hosts and the last error.
+     * Logs that every host failed, naming the hosts and the last error, once per outage window.
+     *
+     * Held back for the window because a list refresh and a fetch can both fail in one request, and requests in
+     * flight before the outage marker was written still ask the hosts.
      */
-    protected function logUnreachable(RemoteHostsUnavailableException $e): void
+    protected function logUnreachable(RemoteHostsUnavailableException $e, string $hostsToken): void
     {
-        $this->logger->log(LogLevel::WARNING, 'The remote icon fallback could not reach any host.', [
-            'hosts' => $e->hosts,
-            'error' => $e->getMessage(),
-        ]);
+        $this->logger->logOnce(
+            ['remote-unreachable', $hostsToken],
+            LogLevel::WARNING,
+            'The remote icon fallback could not reach any host.',
+            ['hosts' => $e->hosts, 'error' => $e->getMessage()],
+            $this->cache->remoteOutageSeconds(),
+        );
     }
 }

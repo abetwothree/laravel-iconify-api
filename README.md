@@ -486,7 +486,7 @@ The fallback needs a cache. With `cache_store` set to `''` it stays off, and `ph
 
 #### Logs
 
-With [logging](#logging) on, the package logs each set the fallback loads once a day, naming the set to install. It also logs a warning each time a retry finds every host down. Install the sets the log names.
+With [logging](#logging) on, the package logs each set the fallback loads once a day, naming the set to install. While every host is down, it also logs a warning once per outage window. Install the sets the log names.
 
 #### Protect the API when you turn it on
 
@@ -532,7 +532,7 @@ The package logs three messages:
 | --- | --- | --- | --- |
 | `Icon set "{prefix}" was loaded from {host} because no configured source holds it. Install it, for example with composer require iconify-set/{prefix}.` | `notice` | The [remote fallback](#remote-fallback) loaded a set that no source holds. | Once per set per day |
 | `Skipped an icon whose body failed IconBody::isSafe().` | `warning` | [`reject_unsafe_bodies`](#skipping-unsafe-icons-automatically) skipped an icon. The context names the set prefix and the icon. | Once per icon per day |
-| `The remote icon fallback could not reach any host.` | `warning` | Every remote host failed. The context names the hosts and the last error. | Each failed retry, at most once per `not_found_cache_ttl` seconds (60 when that is `0`) |
+| `The remote icon fallback could not reach any host.` | `warning` | Every remote host failed. The context names the hosts and the last error. | Once per outage window, `not_found_cache_ttl` seconds (60 when that is `0`), while every host stays down |
 
 The daily limit lives in the cache, under `{cache_key_prefix}:log:`, so `php artisan cache:clear` resets it. With `cache_store` set to `''`, the package can only skip repeats within one request.
 

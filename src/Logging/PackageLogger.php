@@ -74,13 +74,18 @@ class PackageLogger
     }
 
     /**
-     * Writes a line unless the same key logged within the last REPEAT_WINDOW_SECONDS.
+     * Writes a line unless the same key logged within the last `$seconds`, a day by default.
      *
      * @param  list<string>  $key  The parts that identify the message, such as its kind and the icon set prefix.
      * @param  array<string, mixed>  $context
      */
-    public function logOnce(array $key, string $level, string $message, array $context = []): void
-    {
+    public function logOnce(
+        array $key,
+        string $level,
+        string $message,
+        array $context = [],
+        int $seconds = self::REPEAT_WINDOW_SECONDS,
+    ): void {
         if ($this->channel === null) {
             return;
         }
@@ -93,9 +98,9 @@ class PackageLogger
             return;
         }
 
-        $this->heldBack[$id] = $now + self::REPEAT_WINDOW_SECONDS;
+        $this->heldBack[$id] = $now + $seconds;
 
-        if ($this->cache->claimLogMark($id, self::REPEAT_WINDOW_SECONDS)) {
+        if ($this->cache->claimLogMark($id, $seconds)) {
             $this->log($level, $message, $context);
         }
     }

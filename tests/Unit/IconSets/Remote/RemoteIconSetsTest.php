@@ -287,7 +287,7 @@ it('logs which set to install once a day, however many fetches it takes', functi
         ->and(loggedLines($logs))->toBe([lucideLoadedLine(), lucideLoadedLine()]);
 });
 
-it('logs each outage, with no daily limit', function () {
+it('logs an outage again once the outage window passes', function () {
     $logs = capturePackageLogs();
     $notFound = IconSetNotFoundException::forPrefix('lucide');
     $this->icons = fn () => Http::response('', 503);
@@ -299,6 +299,41 @@ it('logs each outage, with no daily limit', function () {
 
     expect(thrownBy(fn () => remoteIconSets()->find('lucide', ['package'], $notFound)))->toBe($notFound)
         ->and(loggedLines($logs))->toBe([unreachableLine(), unreachableLine()]);
+});
+
+it('logs one outage line when the list refresh and the fetch both fail', function () {
+    $logs = capturePackageLogs();
+    $notFound = IconSetNotFoundException::forPrefix('lucide');
+    remoteIconSets()->find('lucide', ['package'], $notFound);
+
+    $this->travel(RemoteIconSets::PREFIX_LIST_LIFETIME + 1)->seconds();
+    app()->forgetScopedInstances();
+    $this->collections = fn () => Http::response('', 503);
+    $this->icons = fn () => Http::response('', 503);
+
+    expect(thrownBy(fn () => remoteIconSets()->find('lucide', ['pkg'], $notFound)))->toBe($notFound)
+        ->and(requestsTo('/collections'))->toBe(2)
+        ->and(requestsTo('/lucide.json'))->toBe(2)
+        ->and(loggedLines($logs))->toBe([lucideLoadedLine(), unreachableLine()]);
+});
+
+it('logs an outage once when a request in flight missed the outage marker', function () {
+    $logs = capturePackageLogs();
+    $notFound = IconSetNotFoundException::forPrefix('lucide');
+    $this->icons = fn () => Http::response('', 503);
+    expect(thrownBy(fn () => remoteIconSets()->find('lucide', ['package'], $notFound)))->toBe($notFound);
+
+    // A request that checked the marker before the first one wrote it still asks the hosts.
+    foreach (cachedKeys() as $key) {
+        if (str_ends_with($key, ':unavailable')) {
+            Cache::store('array')->forget($key);
+        }
+    }
+    app()->forgetScopedInstances();
+
+    expect(thrownBy(fn () => remoteIconSets()->find('lucide', ['package'], $notFound)))->toBe($notFound)
+        ->and(requestsTo('/lucide.json'))->toBe(2)
+        ->and(loggedLines($logs))->toBe([unreachableLine()]);
 });
 
 it('logs nothing from the remote fallback while log_channel is null', function () {
