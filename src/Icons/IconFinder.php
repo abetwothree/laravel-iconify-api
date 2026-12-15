@@ -8,7 +8,8 @@ use AbeTwoThree\LaravelIconifyApi\Data\FoundIcons;
 use AbeTwoThree\LaravelIconifyApi\Data\IconEntry;
 use AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconFinder as IconFinderContract;
 use AbeTwoThree\LaravelIconifyApi\IconSets\Contracts\IconSetResolver as IconSetResolverContract;
-use Illuminate\Support\Facades\Log;
+use AbeTwoThree\LaravelIconifyApi\Logging\PackageLogger;
+use Psr\Log\LogLevel;
 
 /**
  * @phpstan-import-type TIconSetData from IconFinderContract
@@ -29,10 +30,11 @@ class IconFinder implements IconFinderContract
     protected const ROOT_DEFAULT_PROPS = ['left', 'top', 'width', 'height', 'rotate', 'hFlip', 'vFlip'];
 
     /**
-     * Takes the resolver that locates each icon set's files.
+     * Takes the resolver that locates each icon set's files, and the logger that reports skipped icons.
      */
     public function __construct(
-        protected IconSetResolverContract $resolver
+        protected IconSetResolverContract $resolver,
+        protected PackageLogger $logger,
     ) {}
 
     /** {@inheritDoc} */
@@ -79,10 +81,12 @@ class IconFinder implements IconFinderContract
 
             // Checked here because every consumer, the API routes included, reads through find().
             if ($rejectUnsafe && $this->hasUnsafeBody($entry)) {
-                Log::warning('Skipped an icon whose body failed IconBody::isSafe().', [
-                    'prefix' => $prefix,
-                    'icon' => $icon,
-                ]);
+                $this->logger->logOnce(
+                    ['unsafe-body', $prefix, $icon],
+                    LogLevel::WARNING,
+                    'Skipped an icon whose body failed IconBody::isSafe().',
+                    ['prefix' => $prefix, 'icon' => $icon],
+                );
 
                 $entry = IconEntry::missing($icon, $defaults);
             }

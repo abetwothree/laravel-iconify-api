@@ -108,7 +108,8 @@ prefix is mistyped (`heroicon:clock`). Install the set as described above. If `s
 failed lookup is not cached, so the icon renders on the next request without a `cache:clear`. An icon in a shared
 layout takes every page down with it.
 
-With `remote_fallback` on, a set no source holds may load from an Iconify API instead, and the logs name it; see
+With `remote_fallback` on, a set no source holds may load from an Iconify API instead, and the logs name it when
+`ICONIFY_API_LOG_CHANNEL` is set; see
 [references/icon-set-sources.md](references/icon-set-sources.md#remote-fallback).
 
 ## Options

@@ -54,3 +54,17 @@ The API routes answered `500` for an icon set that is not installed, so every re
 The package bound its services at boot, and `iconify-api.enabled => false` skips boot, so `icon()` and the facade threw a `BindingResolutionException`. The package now binds them at register time, and they stay bound when the package is disabled. `iconify-api.enabled` still turns off the API routes, `@iconify` and `<x-icon>`.
 
 The package now scopes the SVG id counter to the request, so SVG ids restart at zero on each request. A long-lived Octane worker no longer carries the counter from one page to the next.
+
+## Package logging is off by default
+
+This affects you if `reject_unsafe_bodies` is on.
+
+Version 1.7 logged a warning on your default log channel each time it skipped an icon with an unsafe body. Version 2.0 writes no log lines until `ICONIFY_API_LOG_CHANNEL`, or `log_channel` in `config/iconify-api.php`, names a channel. Like Laravel's `deprecations` channel, it stays silent unless you set it.
+
+To keep the warning, name a channel:
+
+```env
+ICONIFY_API_LOG_CHANNEL=stack
+```
+
+It now logs each skipped icon at most once a day. See [Logging](https://github.com/abetwothree/laravel-iconify-api#logging).

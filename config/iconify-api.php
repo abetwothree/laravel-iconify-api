@@ -93,12 +93,26 @@ return [
     | Reject unsafe icon bodies
     |--------------------------------------------------------------------------
     | When true, the package treats an icon whose body fails
-    | `IconBody::isSafe()` as not found and logs a warning. Each setting has its
-    | own cache keys, so switching it needs no `cache:clear`.
+    | `IconBody::isSafe()` as not found, and logs it when `log_channel` is set.
+    | Each setting has its own cache keys, so switching it needs no
+    | `cache:clear`.
     |
     */
 
     'reject_unsafe_bodies' => env('ICONIFY_API_REJECT_UNSAFE_BODIES', false),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Log channel
+    |--------------------------------------------------------------------------
+    | Off by default: the package writes no log lines. Name a channel from
+    | config/logging.php, such as `stack`, to log icons skipped by
+    | `reject_unsafe_bodies`, sets loaded by the remote fallback, and remote
+    | outages. A message that repeats logs at most once a day.
+    |
+    */
+
+    'log_channel' => env('ICONIFY_API_LOG_CHANNEL'),
 
     /*
     |--------------------------------------------------------------------------
@@ -183,7 +197,9 @@ return [
     | version, so an updated set never serves an old entry. For a set
     | loaded by the remote fallback, it comes from `hosts` instead, and
     | the fallback keeps its prefix list and outage marker under
-    | {cache-prefix}:remote:{token}:{prefixes|unavailable}.
+    | {cache-prefix}:remote:{token}:{prefixes|unavailable}. Log marks, which
+    | hold back a repeated log line for a day, live under
+    | {cache-prefix}:log:{hash}.
     | While `reject_unsafe_bodies` is on, {shape-version} is `2s`.
     |
     */

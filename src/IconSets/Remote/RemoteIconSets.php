@@ -14,7 +14,8 @@ use AbeTwoThree\LaravelIconifyApi\Icons\IconFinder;
 use AbeTwoThree\LaravelIconifyApi\Icons\IconSetInfoSummaryFinder;
 use AbeTwoThree\LaravelIconifyApi\IconSets\IconSetNotFoundException;
 use AbeTwoThree\LaravelIconifyApi\IconSets\IconSetResolver;
-use Illuminate\Support\Facades\Log;
+use AbeTwoThree\LaravelIconifyApi\Logging\PackageLogger;
+use Psr\Log\LogLevel;
 
 class RemoteIconSets
 {
@@ -38,13 +39,15 @@ class RemoteIconSets
     protected array $fallbackSummaries = [];
 
     /**
-     * Takes the fallback settings, the client that reaches the hosts, the cache, and the finder that reads set data.
+     * Takes the fallback settings, the client that reaches the hosts, the cache, the finder that reads set data,
+     * and the logger that reports remote loads and outages.
      */
     public function __construct(
         protected RemoteFallbackConfig $config,
         protected RemoteIconSetClient $client,
         protected CacheRepository $cache,
         protected IconFinder $iconFinder,
+        protected PackageLogger $logger,
     ) {}
 
     /**
@@ -169,7 +172,9 @@ class RemoteIconSets
         $this->summaries[$prefix] = $summary;
         $this->cache->setIconSetInfoSummary($this->config->iconSet($prefix), $summary);
 
-        Log::warning(
+        $this->logger->logOnce(
+            ['remote-loaded', $prefix],
+            LogLevel::NOTICE,
             "Icon set \"{$prefix}\" was loaded from {$result->host} because no configured source holds it. "
             ."Install it, for example with composer require iconify-set/{$prefix}.",
             ['prefix' => $prefix, 'host' => $result->host],
@@ -242,7 +247,7 @@ class RemoteIconSets
      */
     protected function logUnreachable(RemoteHostsUnavailableException $e): void
     {
-        Log::warning('The remote icon fallback could not reach any host.', [
+        $this->logger->log(LogLevel::WARNING, 'The remote icon fallback could not reach any host.', [
             'hosts' => $e->hosts,
             'error' => $e->getMessage(),
         ]);
