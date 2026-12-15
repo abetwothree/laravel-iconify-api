@@ -25,6 +25,7 @@ use AbeTwoThree\LaravelIconifyApi\IconSets\IconSetResolver;
 use AbeTwoThree\LaravelIconifyApi\IconSets\IconSetSourceFactory;
 use AbeTwoThree\LaravelIconifyApi\IconSets\Remote\RemoteFallbackConfig;
 use AbeTwoThree\LaravelIconifyApi\IconSets\Remote\RemoteIconSets;
+use AbeTwoThree\LaravelIconifyApi\Logging\PackageLogger;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Foundation\Console\AboutCommand;
 use Illuminate\Support\Facades\Blade;
@@ -179,6 +180,7 @@ class LaravelIconifyApiServiceProvider extends PackageServiceProvider
             'Cache store' => LaravelIconifyApi::cacheStore(),
             'Sources' => $this->describeSources(),
             'Remote fallback' => $this->describeRemoteFallback(),
+            'Log channel' => $this->describeLogChannel(),
         ]);
     }
 
@@ -225,6 +227,28 @@ class LaravelIconifyApiServiceProvider extends PackageServiceProvider
     }
 
     /**
+     * Names the channel package logs go to, `off`, or the config error.
+     *
+     * Laravel answers an undefined channel with an emergency line on every call instead of an error, so it is flagged.
+     */
+    protected function describeLogChannel(): string
+    {
+        try {
+            $channel = PackageLogger::channelFromConfig();
+        } catch (InvalidArgumentException $exception) {
+            return $exception->getMessage();
+        }
+
+        if ($channel === null) {
+            return 'off';
+        }
+
+        return is_array(config()->get("logging.channels.{$channel}"))
+            ? $channel
+            : "{$channel} (not defined in config/logging.php)";
+    }
+
+    /**
      * Bind the package services, so they exist even while the package is disabled.
      */
     protected function registerServicesBindings(): void
@@ -237,6 +261,9 @@ class LaravelIconifyApiServiceProvider extends PackageServiceProvider
 
         // Scoped, not a singleton: its summary memo lets the API root reuse one fetch within a request only.
         $this->app->scoped(RemoteIconSets::class);
+
+        // Scoped so its memo of logged lines lasts one request; the cache carries the daily limit across requests.
+        $this->app->scoped(PackageLogger::class);
 
         // Iconify keeps its id counter for the lifetime of the page (packages/utils/src/svg/id.ts:23).
         // scoped() gives SvgIdReplacer one counter per request, so a long-lived Octane worker

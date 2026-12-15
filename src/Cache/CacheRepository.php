@@ -8,6 +8,7 @@ use AbeTwoThree\LaravelIconifyApi\Cache\Concerns\BoundsCacheKeys;
 use AbeTwoThree\LaravelIconifyApi\Cache\Concerns\CacheIconSetInfo;
 use AbeTwoThree\LaravelIconifyApi\Cache\Concerns\CacheIconSetInfoSummary;
 use AbeTwoThree\LaravelIconifyApi\Cache\Concerns\CachesIcons;
+use AbeTwoThree\LaravelIconifyApi\Cache\Concerns\CachesLogMarks;
 use AbeTwoThree\LaravelIconifyApi\Cache\Concerns\CachesRemoteState;
 use AbeTwoThree\LaravelIconifyApi\Facades\LaravelIconifyApi;
 use Illuminate\Support\Facades\Cache;
@@ -18,6 +19,7 @@ class CacheRepository
     use CacheIconSetInfo;
     use CacheIconSetInfoSummary;
     use CachesIcons;
+    use CachesLogMarks;
     use CachesRemoteState;
 
     protected string $cachePrefix;

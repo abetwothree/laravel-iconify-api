@@ -1,0 +1,131 @@
+<?php
+
+declare(strict_types=1);
+
+use AbeTwoThree\LaravelIconifyApi\Logging\PackageLogger;
+use Psr\Log\LogLevel;
+
+beforeEach(function () {
+    config()->set('iconify-api.cache_store', 'array');
+});
+
+/**
+ * Starts the next request: scoped instances, the logger among them, are built again on their next resolve.
+ */
+function nextRequestLogger(): PackageLogger
+{
+    app()->forgetScopedInstances();
+
+    return app(PackageLogger::class);
+}
+
+it('logs nothing while log_channel is null', function () {
+    $lines = listenForAnyLogLine();
+    $logger = app(PackageLogger::class);
+
+    $logger->log(LogLevel::WARNING, 'Plain.');
+    $logger->logOnce(['k'], LogLevel::WARNING, 'Keyed.');
+
+    expect($lines)->toHaveCount(0);
+});
+
+it('logs nothing while log_channel is empty or missing', function (Closure $configure) {
+    $configure();
+    $lines = listenForAnyLogLine();
+    $logger = app(PackageLogger::class);
+
+    $logger->log(LogLevel::WARNING, 'Plain.');
+    $logger->logOnce(['k'], LogLevel::WARNING, 'Keyed.');
+
+    expect($lines)->toHaveCount(0);
+})->with([
+    'empty' => fn () => fn () => config()->set('iconify-api.log_channel', ''),
+    'missing' => fn () => function () {
+        $config = config()->array('iconify-api');
+        unset($config['log_channel']);
+        config()->set('iconify-api', $config);
+    },
+]);
+
+it('writes each call to the configured channel at its level', function () {
+    $logs = capturePackageLogs();
+    $logger = app(PackageLogger::class);
+
+    $logger->log(LogLevel::NOTICE, 'Hello.', ['prefix' => 'mdi']);
+    $logger->log(LogLevel::NOTICE, 'Hello.', ['prefix' => 'mdi']);
+
+    expect(loggedLines($logs))->toBe([
+        ['notice', 'Hello.', ['prefix' => 'mdi']],
+        ['notice', 'Hello.', ['prefix' => 'mdi']],
+    ]);
+});
+
+it('logs a keyed message once per day, across requests', function () {
+    $logs = capturePackageLogs();
+    $logger = app(PackageLogger::class);
+
+    $logger->logOnce(['remote-loaded', 'mdi'], LogLevel::NOTICE, 'Once.');
+    $logger->logOnce(['remote-loaded', 'mdi'], LogLevel::NOTICE, 'Once.');
+    nextRequestLogger()->logOnce(['remote-loaded', 'mdi'], LogLevel::NOTICE, 'Once.');
+
+    expect(loggedLines($logs))->toBe([['notice', 'Once.', []]]);
+
+    $this->travel(PackageLogger::REPEAT_WINDOW_SECONDS + 1)->seconds();
+    nextRequestLogger()->logOnce(['remote-loaded', 'mdi'], LogLevel::NOTICE, 'Once.');
+
+    expect(loggedLines($logs))->toBe([['notice', 'Once.', []], ['notice', 'Once.', []]]);
+});
+
+it('logs different keys separately', function () {
+    $logs = capturePackageLogs();
+    $logger = app(PackageLogger::class);
+
+    $logger->logOnce(['a:b', 'c'], LogLevel::WARNING, 'First.');
+    $logger->logOnce(['a', 'b:c'], LogLevel::WARNING, 'Second.');
+
+    expect(loggedLines($logs))->toBe([['warning', 'First.', []], ['warning', 'Second.', []]]);
+});
+
+it('marks nothing while logging is off', function () {
+    app(PackageLogger::class)->logOnce(['k'], LogLevel::WARNING, 'Unseen.');
+
+    $logs = capturePackageLogs();
+    nextRequestLogger()->logOnce(['k'], LogLevel::WARNING, 'Seen.');
+
+    expect(loggedLines($logs))->toBe([['warning', 'Seen.', []]]);
+});
+
+it('skips repeats only within a request when there is no cache store', function () {
+    $logs = capturePackageLogs();
+    config()->set('iconify-api.cache_store', '');
+    $logger = nextRequestLogger();
+
+    $logger->logOnce(['k'], LogLevel::WARNING, 'Repeated.');
+    $logger->logOnce(['k'], LogLevel::WARNING, 'Repeated.');
+
+    expect(loggedLines($logs))->toHaveCount(1);
+
+    nextRequestLogger()->logOnce(['k'], LogLevel::WARNING, 'Repeated.');
+
+    expect(loggedLines($logs))->toHaveCount(2);
+});
+
+it('is shared within a request only', function () {
+    $logger = app(PackageLogger::class);
+
+    expect(app(PackageLogger::class))->toBe($logger)
+        ->and(nextRequestLogger())->not->toBe($logger);
+});
+
+it('rejects a log_channel that is not a string', function (mixed $channel) {
+    config()->set('iconify-api.log_channel', $channel);
+
+    expect(fn () => app(PackageLogger::class))->toThrow(
+        InvalidArgumentException::class,
+        'The iconify-api.log_channel config must be a log channel name, or null to turn package logging off.',
+    );
+})->with([
+    'array' => [['daily']],
+    'int' => [1],
+    'bool' => [true],
+]);
