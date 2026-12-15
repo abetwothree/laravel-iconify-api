@@ -10,7 +10,7 @@ Version 2.0 requires Laravel 13.45 or later, or Laravel 12.x, and PHP 8.4 or lat
 
 This affects you if your published `config/iconify-api.php` still has an `icons_location` key.
 
-Version 2.0 reads icon sets from the ordered `sources` list described in [Icon set sources](./README.md#icon-set-sources). Until 3.0, a leftover `icons_location` keeps working. While it is a non-empty string, it replaces the `path` of the `npm-icon-sets` and `npm-collection` sources. Boot then raises this `E_USER_DEPRECATED`:
+Version 2.0 reads icon sets from the ordered `sources` list described in [Icon set sources](https://github.com/abetwothree/laravel-iconify-api#icon-set-sources). Until 3.0, a leftover `icons_location` keeps working. While it is a non-empty string, it replaces the `path` of the `npm-icon-sets` and `npm-collection` sources. Boot then raises this `E_USER_DEPRECATED`:
 
 ```
 The iconify-api.icons_location config was replaced by iconify-api.sources in 2.0. Its value is still used as the path of the npm sources until 3.0. Move it into iconify-api.sources and remove icons_location from config/iconify-api.php. See https://github.com/abetwothree/laravel-iconify-api#upgrading-to-20
@@ -22,10 +22,10 @@ If you kept the default, `base_path('node_modules')`, delete `icons_location`. O
 
 ```php
 'sources' => [
-    ['source' => 'npm-icon-sets', 'path' => '/path/that/was/in/icons_location'],
-    ['source' => 'npm-collection', 'path' => '/path/that/was/in/icons_location'],
     ['source' => 'composer-icon-sets'],
     ['source' => 'composer-collection'],
+    ['source' => 'npm-icon-sets', 'path' => '/path/that/was/in/icons_location'],
+    ['source' => 'npm-collection', 'path' => '/path/that/was/in/icons_location'],
 ],
 ```
 
@@ -47,7 +47,7 @@ The package now treats a prefix that is empty, is a lone `.`, or holds `/`, `\`,
 
 The API routes answered `500` for an icon set that is not installed, so every request for a made-up set reached your error tracker. They now answer `404` with `{"error": "Could not find the icons file for the set: {prefix}"}`, the same shape as their other errors.
 
-`icon()`, `<x-icon>` and the facade still throw, unless you turn on the opt-in [remote fallback](../../README.md#remote-fallback). The exception is now an `AbeTwoThree\LaravelIconifyApi\IconSets\IconSetNotFoundException`, with the same message. It extends `RuntimeException`, so code that catches `Exception` still catches it.
+`icon()`, `<x-icon>` and the facade still throw, unless you turn on the opt-in [remote fallback](https://github.com/abetwothree/laravel-iconify-api#remote-fallback). The exception is now an `AbeTwoThree\LaravelIconifyApi\IconSets\IconSetNotFoundException`, with the same message. It extends `RuntimeException`, so code that catches `Exception` still catches it.
 
 ## `enabled = false` no longer breaks `icon()`
 
