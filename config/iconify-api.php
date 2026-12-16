@@ -9,8 +9,8 @@ return [
     |--------------------------------------------------------------------------
     | API domain
     |--------------------------------------------------------------------------
-    | The domain the API routes answer on. Null or an empty string answers on
-    | any host.
+    | The domain the API routes answer on. With null or an empty string, they
+    | answer on any host.
     |
     */
 
@@ -20,8 +20,8 @@ return [
     |--------------------------------------------------------------------------
     | API path
     |--------------------------------------------------------------------------
-    | The URL path the API routes start with, followed by `/api`. The default
-    | serves them under `/iconify/api`.
+    | The URL path the API routes start with, followed by `/api`. With the
+    | default, the routes start with `/iconify/api`.
     |
     */
 
@@ -45,15 +45,17 @@ return [
     |--------------------------------------------------------------------------
     | The package tries these sources in order and reads a set from the first
     | one that holds its prefix. The built-in sources are `npm-icon-sets`
-    | (`@iconify-json/*`), `npm-collection` (`@iconify/json`),
     | `composer-icon-sets` (packages of type `iconify-set`),
-    | `composer-collection` (`iconify/json`) and `path` (a plain folder).
+    | `composer-collection` (`iconify/json`),
+    | (`@iconify-json/*`), `npm-collection` (`@iconify/json`),
+    | and `path` (a plain folder).
+    |
     | A custom source is a class that implements
     | `AbeTwoThree\LaravelIconifyApi\IconSets\Contracts\IconSetSource`. The
     | container passes its whole entry to the constructor as `$options`.
     |
-    | A leftover 1.x `icons_location` still replaces the npm paths until 3.0,
-    | and raises a deprecation notice at boot.
+    | If a 1.x `icons_location` key is still set, it replaces the npm paths
+    | until 3.0 and raises a deprecation notice at boot.
     |
     */
 
@@ -70,12 +72,9 @@ return [
     |--------------------------------------------------------------------------
     | Remote fallback
     |--------------------------------------------------------------------------
-    | Off by default. When true, a set that no source holds is fetched from
-    | the first of `hosts` that answers, then cached and served like a local
-    | set. Only the set prefix and the icon names leave the app. It needs a
-    | cache store. `timeout` is the seconds each host gets to answer. A host
-    | that errors or sends an unusable answer is skipped for the next one.
-    | Every host must serve the same icon data, as mirrors of one API do.
+    | Off by default. When true, the package will fetch icons from a set that
+    | no source has. It tries to fetch the icons from the first of `hosts` that
+    | answers, then caches it and serves it like a local set.
     |
     */
 
@@ -94,8 +93,7 @@ return [
     |--------------------------------------------------------------------------
     | When true, the package treats an icon whose body fails
     | `IconBody::isSafe()` as not found, and logs it when `log_channel` is set.
-    | Each setting has its own cache keys, so switching it needs no
-    | `cache:clear`.
+    | On and off use separate cache keys, so switching needs no `cache:clear`.
     |
     */
 
@@ -105,12 +103,7 @@ return [
     |--------------------------------------------------------------------------
     | Log channel
     |--------------------------------------------------------------------------
-    | Off by default: the package writes no log lines. Name a channel from
-    | config/logging.php, such as `stack`, to log icons skipped by
-    | `reject_unsafe_bodies`, sets loaded by the remote fallback, and remote
-    | outages. A repeated message logs at most once a day, and an outage once
-    | per outage window (`not_found_cache_ttl`). With `cache_store` set to ''
-    | or to a `null` driver store, repeats are skipped only within a request.
+    | Name a channel from config/logging.php to enable logging for this package.
     |
     */
 
@@ -148,11 +141,12 @@ return [
     | the icon() helper, the namespaced AbeTwoThree\LaravelIconifyApi\icon()
     | function, LaravelIconifyApi::icon() or the <x-icon> Blade component.
     |
-    | The helpers and the facade are always available. `iconify-api.enabled`
-    | (`ICONIFY_API_ENABLED`) turns off the API routes, `@iconify` and
-    | `<x-icon>`. `inline.enabled` and `inline.component` only control the
-    | Blade component. `defaults` apply to every one of them. They take any
-    | SVG attribute, such as class, data-* or style, and any render option:
+    | The helpers and the facade are always available. Setting
+    | `ICONIFY_API_ENABLED`, or `iconify-api.enabled`, to false turns off the
+    | API routes, `@iconify` and `<x-icon>`. `inline.enabled` and
+    | `inline.component` control the Blade component and nothing else.
+    | `defaults` apply to all four ways of rendering. They take any SVG
+    | attribute, such as class, data-* or style, and any render option:
     | width, height, rotate, flip, inline or color.
     |
     */
@@ -191,17 +185,6 @@ return [
     | Cache key prefix
     |--------------------------------------------------------------------------
     | Every cache key the package writes starts with this value.
-    | For icons, keys look like
-    | {cache-prefix}:{icon-set-prefix}:{token}:icon:{shape-version}:{icon-name}
-    | and for icon set metadata keys look like
-    | {cache-prefix}:{icon-set-prefix}:{token}:meta:{info|summary}
-    | The token comes from the set's source and installed
-    | version, so an updated set never serves an old entry. For a set
-    | loaded by the remote fallback, it comes from `hosts` instead, and
-    | the fallback keeps its prefix list and outage marker under
-    | {cache-prefix}:remote:{token}:{prefixes|unavailable}. Log marks, which
-    | hold back a repeated log line, live under {cache-prefix}:log:{hash}.
-    | While `reject_unsafe_bodies` is on, {shape-version} is `2s`.
     |
     */
 
@@ -212,15 +195,10 @@ return [
     | Cache lifetimes
     |--------------------------------------------------------------------------
     | `found_cache_ttl` is how many seconds a found icon, icon set info and icon
-    | set summary stay cached. Cache keys follow the installed version of the
-    | set, so `npm update`, `composer update` or a move between sources never
-    | serves a stale entry and needs no `cache:clear`. The TTL lets entries of
-    | old versions age out. Set it to null to keep entries forever, or 0 to stop
-    | caching them.
+    | set summary stay cached.
     |
     | `not_found_cache_ttl` is how many seconds a "this icon does not exist"
-    | result stays cached. Any name a caller invents produces a miss, so misses
-    | expire quickly. Set it to 0 to stop caching misses.
+    | result stays cached.
     |
     */
 
