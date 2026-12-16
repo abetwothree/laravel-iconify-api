@@ -346,7 +346,7 @@ To have the package run `IconBody::isSafe()` for you, set `reject_unsafe_bodies`
 
 With it on, the package treats an icon that fails the check, or an alias of one, as not found. The API lists the icon under `not_found`, and `icon()`, `<x-icon>` and the facade render nothing. The package also skips an icon whose `body` is missing or is not a string.
 
-Each time the package reads a skipped icon from its set file, it logs a warning with the set prefix and the icon name. That happens once per `not_found_cache_ttl` window, or on every request when the TTL is 0.
+With [logging](#logging) on, the package logs each skipped icon with the set prefix and the icon name, at most once per icon per day.
 
 The env value must be `true` or `false`. A value of `1` throws an `InvalidArgumentException`, as it does for `ICONIFY_API_ENABLED`.
 
@@ -486,13 +486,7 @@ The fallback needs a cache. With `cache_store` set to `''` it stays off, and `ph
 
 #### Logs
 
-Each remote fetch logs a warning:
-
-```text
-Icon set "{prefix}" was loaded from {host} because no configured source holds it. Install it, for example with composer require iconify-set/{prefix}.
-```
-
-When every host fails, it logs `The remote icon fallback could not reach any host.` Install the sets the first warning names.
+With [logging](#logging) on, the package logs each set the fallback loads once a day, naming the set to install. While every host is down, it also logs a warning once per outage window. Install the sets the log names.
 
 #### Protect the API when you turn it on
 
@@ -521,6 +515,39 @@ php artisan view:clear
 This package caches icon data through Laravel's cache as your application requests icons, so the cache holds only the icons it uses. Set `cache_store` in `config/iconify-api.php` to pick a store, or leave it unset to use your default.
 
 Cache keys follow the installed icon set. Each key holds a short token built from the set's source and version. For a set loaded by the [remote fallback](#remote-fallback), the token comes from the `hosts` list instead. After `npm update`, a Composer update, or a move from npm to Composer, the package reads fresh entries and never serves a redrawn icon's old body. You do not need `php artisan cache:clear` after updating an icon set.
+
+## Logging
+
+The package writes no log lines by default, so upgrading never fills your logs. To turn logging on, name a channel from `config/logging.php` in your `.env`:
+
+```env
+ICONIFY_API_LOG_CHANNEL=stack
+```
+
+Or set `log_channel` in `config/iconify-api.php`. Leave it unset, or set it to `null`, to keep logging off. Any other value must be a channel name: `true`, `false` or a number throws an `InvalidArgumentException`, which `php artisan about` also reports.
+
+The package logs three messages:
+
+| Message | Level | When | How often |
+| --- | --- | --- | --- |
+| `Icon set "{prefix}" was loaded from {host} because no configured source holds it. Install it, for example with composer require iconify-set/{prefix}.` | `notice` | The [remote fallback](#remote-fallback) loaded a set that no source holds. | Once per set per day |
+| `Skipped an icon whose body failed IconBody::isSafe().` | `warning` | [`reject_unsafe_bodies`](#skipping-unsafe-icons-automatically) skipped an icon. The context names the set prefix and the icon. | Once per icon per day |
+| `The remote icon fallback could not reach any host.` | `warning` | Every remote host failed. The context names the hosts and the last error. | Once per outage window, `not_found_cache_ttl` seconds (60 when that is `0`), while every host stays down |
+
+These limits live in the cache, under `{cache_key_prefix}:log:`, so `php artisan cache:clear` resets them. If `cache_store` names a store other than your default, pass that store, for example `php artisan cache:clear redis`. With `cache_store` set to `''`, or to a store using the `null` driver, the package can only skip repeats within one request.
+
+To keep the warnings and drop the `notice`, log to a channel with a minimum level, then set `ICONIFY_API_LOG_CHANNEL=iconify`:
+
+```php
+// config/logging.php
+'iconify' => [
+    'driver' => 'daily',
+    'path' => storage_path('logs/iconify.log'),
+    'level' => 'warning',
+],
+```
+
+`php artisan about` shows the channel in its `Log channel` row. It flags a name that `config/logging.php` does not define, because Laravel then writes an emergency line on every call.
 
 ## Deploying to production
 
@@ -605,7 +632,8 @@ For full details on upgrading to version 2.0, see the [v2 upgrade guide](guides/
 - Cache keys follow the installed version of each icon set, so updating a set needs no `cache:clear`. See [Icon caching](#icon-caching).
 - The opt-in remote fallback fetches icon sets that no source holds from an Iconify API, so a name from a set you did not install can still render. An unlisted prefix, or an uncached icon during an outage, still fails. See [Remote fallback](#remote-fallback).
 - A class implementing `IconSetSource` can supply icon sets from anywhere. See [Custom sources](#custom-sources).
-- `php artisan about` has an `Iconify` section that lists the package version, the cache store, each source with its prefix count and the state of the remote fallback.
+- `php artisan about` has an `Iconify` section that lists the package version, the cache store, each source with its prefix count, the state of the remote fallback and the log channel.
+- Package logging is opt-in. Nothing is logged until `ICONIFY_API_LOG_CHANNEL` names a channel. See [Logging](#logging).
 
 ## Missing features
 

@@ -14,7 +14,8 @@ use AbeTwoThree\LaravelIconifyApi\Icons\IconFinder;
 use AbeTwoThree\LaravelIconifyApi\Icons\IconSetInfoSummaryFinder;
 use AbeTwoThree\LaravelIconifyApi\IconSets\IconSetNotFoundException;
 use AbeTwoThree\LaravelIconifyApi\IconSets\IconSetResolver;
-use Illuminate\Support\Facades\Log;
+use AbeTwoThree\LaravelIconifyApi\Logging\PackageLogger;
+use Psr\Log\LogLevel;
 
 class RemoteIconSets
 {
@@ -38,13 +39,15 @@ class RemoteIconSets
     protected array $fallbackSummaries = [];
 
     /**
-     * Takes the fallback settings, the client that reaches the hosts, the cache, and the finder that reads set data.
+     * Takes the fallback settings, the client that reaches the hosts, the cache, the finder that reads set data,
+     * and the logger that reports remote loads and outages.
      */
     public function __construct(
         protected RemoteFallbackConfig $config,
         protected RemoteIconSetClient $client,
         protected CacheRepository $cache,
         protected IconFinder $iconFinder,
+        protected PackageLogger $logger,
     ) {}
 
     /**
@@ -155,7 +158,7 @@ class RemoteIconSets
             $result = $this->client->icons($prefix, $names);
         } catch (RemoteHostsUnavailableException $e) {
             $this->cache->markRemoteHostsUnavailable($hostsToken);
-            $this->logUnreachable($e);
+            $this->logUnreachable($e, $hostsToken);
 
             return null;
         }
@@ -169,7 +172,9 @@ class RemoteIconSets
         $this->summaries[$prefix] = $summary;
         $this->cache->setIconSetInfoSummary($this->config->iconSet($prefix), $summary);
 
-        Log::warning(
+        $this->logger->logOnce(
+            ['remote-loaded', $prefix],
+            LogLevel::NOTICE,
             "Icon set \"{$prefix}\" was loaded from {$result->host} because no configured source holds it. "
             ."Install it, for example with composer require iconify-set/{$prefix}.",
             ['prefix' => $prefix, 'host' => $result->host],
@@ -198,7 +203,7 @@ class RemoteIconSets
         try {
             $prefixes = $this->client->prefixes();
         } catch (RemoteHostsUnavailableException $e) {
-            $this->logUnreachable($e);
+            $this->logUnreachable($e, $hostsToken);
 
             if ($list === null) {
                 $this->cache->markRemoteHostsUnavailable($hostsToken);
@@ -238,13 +243,19 @@ class RemoteIconSets
     }
 
     /**
-     * Logs that every host failed, naming the hosts and the last error.
+     * Logs that every host failed, naming the hosts and the last error, once per outage window.
+     *
+     * Held back for the window because a list refresh and a fetch can both fail in one request, and requests in
+     * flight before the outage marker was written still ask the hosts.
      */
-    protected function logUnreachable(RemoteHostsUnavailableException $e): void
+    protected function logUnreachable(RemoteHostsUnavailableException $e, string $hostsToken): void
     {
-        Log::warning('The remote icon fallback could not reach any host.', [
-            'hosts' => $e->hosts,
-            'error' => $e->getMessage(),
-        ]);
+        $this->logger->logOnce(
+            ['remote-unreachable', $hostsToken],
+            LogLevel::WARNING,
+            'The remote icon fallback could not reach any host.',
+            ['hosts' => $e->hosts, 'error' => $e->getMessage()],
+            $this->cache->remoteOutageSeconds(),
+        );
     }
 }

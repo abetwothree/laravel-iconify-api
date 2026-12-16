@@ -10,10 +10,15 @@ use AbeTwoThree\LaravelIconifyApi\IconSets\IconSetLayout;
 use AbeTwoThree\LaravelIconifyApi\IconSets\IconSetNotFoundException;
 use AbeTwoThree\LaravelIconifyApi\Tests\TestCase;
 use Illuminate\Filesystem\Filesystem;
+use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use Monolog\Handler\TestHandler;
+use Monolog\LogRecord;
 
 uses(TestCase::class)->afterEach(fn () => removeTemporaryDirectories())->in(__DIR__);
 
@@ -287,4 +292,51 @@ function decodeIconifyProviders(string $rendered): array
     $decoded = json_decode($matches[1], true, flags: JSON_THROW_ON_ERROR);
 
     return $decoded;
+}
+
+/**
+ * Routes package logs to a fresh in-memory channel on the array cache store, and returns the handler recording it.
+ *
+ * Call it before resolving anything that logs: the logger reads its channel when it is built.
+ */
+function capturePackageLogs(): TestHandler
+{
+    config()->set('logging.channels.iconify-test', ['driver' => 'monolog', 'handler' => TestHandler::class]);
+    config()->set('iconify-api.log_channel', 'iconify-test');
+    config()->set('iconify-api.cache_store', 'array');
+
+    $handler = Log::channel('iconify-test')->getLogger()->getHandlers()[0];
+
+    if (! $handler instanceof TestHandler) {
+        throw new RuntimeException('The iconify-test channel did not build a TestHandler.');
+    }
+
+    return $handler;
+}
+
+/**
+ * The level, message and context of each line a captured channel recorded, oldest first.
+ *
+ * @return list<array{0: string, 1: string, 2: array<mixed>}>
+ */
+function loggedLines(TestHandler $handler): array
+{
+    return array_map(
+        fn (LogRecord $record): array => [$record->level->toPsrLogLevel(), $record->message, $record->context],
+        $handler->getRecords(),
+    );
+}
+
+/**
+ * Collects every line written from now on, on any channel, so a test can assert that nothing was logged.
+ *
+ * @return ArrayObject<int, MessageLogged>
+ */
+function listenForAnyLogLine(): ArrayObject
+{
+    /** @var ArrayObject<int, MessageLogged> $lines */
+    $lines = new ArrayObject;
+    Event::listen(MessageLogged::class, fn (MessageLogged $event) => $lines->append($event));
+
+    return $lines;
 }

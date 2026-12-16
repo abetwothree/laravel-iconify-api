@@ -82,3 +82,23 @@ it('reports a broken remote fallback config in php artisan about', function () {
     expect(iconifyAboutSection()['remote_fallback'])
         ->toBe('The iconify-api.remote_fallback.hosts config must be a non-empty list of http or https URLs with no credentials, query or fragment.');
 });
+
+it('shows the log channel, or off', function (mixed $channel, string $shown) {
+    config()->set('iconify-api.log_channel', $channel);
+
+    expect(iconifyAboutSection()['log_channel'])->toBe($shown);
+})->with([
+    'unset' => [null, 'off'],
+    'empty' => ['', 'off'],
+    'a channel' => ['stack', 'stack'],
+    'not a string' => [
+        ['daily'],
+        'The iconify-api.log_channel config must be a log channel name, or null to turn package logging off.',
+    ],
+]);
+
+it('flags a log channel that config/logging.php does not define', function () {
+    config()->set('iconify-api.log_channel', 'nope');
+
+    expect(iconifyAboutSection()['log_channel'])->toBe('nope (not defined in config/logging.php)');
+});

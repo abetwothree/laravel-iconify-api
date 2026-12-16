@@ -4,9 +4,8 @@ declare(strict_types=1);
 
 use AbeTwoThree\LaravelIconifyApi\Data\FoundIcons;
 use AbeTwoThree\LaravelIconifyApi\Data\IconEntry;
+use AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconFinder as IconFinderContract;
 use AbeTwoThree\LaravelIconifyApi\Icons\IconFinder;
-use Illuminate\Log\Events\MessageLogged;
-use Illuminate\Support\Facades\Event;
 
 /**
  * Builds an IconFinder over a combined `test.json` set, read through a real path source.
@@ -285,18 +284,44 @@ it('keeps safe icons and their aliases when reject_unsafe_bodies is on', functio
 
 it('logs a warning naming each skipped icon', function () {
     config()->set('iconify-api.reject_unsafe_bodies', true);
+    $logs = capturePackageLogs();
     $finder = finderOverUnsafeSet();
-    $logged = [];
-    Event::listen(MessageLogged::class, function (MessageLogged $event) use (&$logged) {
-        $logged[] = $event;
-    });
 
     $finder->find('test', ['unsafe', 'safe']);
 
-    expect($logged)->toHaveCount(1)
-        ->and($logged[0]->level)->toBe('warning')
-        ->and($logged[0]->message)->toBe('Skipped an icon whose body failed IconBody::isSafe().')
-        ->and($logged[0]->context)->toBe(['prefix' => 'test', 'icon' => 'unsafe']);
+    expect(loggedLines($logs))->toBe([
+        ['warning', 'Skipped an icon whose body failed IconBody::isSafe().', ['prefix' => 'test', 'icon' => 'unsafe']],
+    ]);
+});
+
+it('logs nothing for a skipped icon while log_channel is null', function () {
+    config()->set('iconify-api.reject_unsafe_bodies', true);
+    $lines = listenForAnyLogLine();
+    $finder = finderOverUnsafeSet();
+
+    $result = $finder->find('test', ['unsafe', 'safe']);
+
+    expect($result->get('unsafe')?->notFound)->toBe(['unsafe'])
+        ->and($lines)->toHaveCount(0);
+});
+
+it('logs a skipped icon once a day, even after its cached miss expires', function () {
+    config()->set('iconify-api.reject_unsafe_bodies', true);
+    $logs = capturePackageLogs();
+    finderOverUnsafeSet();
+
+    app(IconFinderContract::class)->find('test', ['unsafe']);
+    $this->travel(301)->seconds();
+    app()->forgetScopedInstances();
+    app(IconFinderContract::class)->find('test', ['unsafe']);
+
+    expect(loggedLines($logs))->toHaveCount(1);
+
+    $this->travel(86400)->seconds();
+    app()->forgetScopedInstances();
+    app(IconFinderContract::class)->find('test', ['unsafe']);
+
+    expect(loggedLines($logs))->toHaveCount(2);
 });
 
 /**

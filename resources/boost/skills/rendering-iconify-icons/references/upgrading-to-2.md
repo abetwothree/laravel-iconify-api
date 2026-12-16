@@ -85,6 +85,7 @@ Detection: app code does any of these.
 - Subclasses `IconFinder`, `IconDataResolver`, `IconDataResponse`, `IconSetInfoSummaryFinder`, `RemoteIconSets`,
   `IconSvgRenderer` or `ComposerIconSetsSource` and overrides or calls a protected member that changed (see the last
   paragraph of this step).
+- Builds `IconFinder` or `RemoteIconSets` with `new`, or overrides either constructor.
 
 To find where a set lives, resolve `AbeTwoThree\LaravelIconifyApi\IconSets\Contracts\IconSetResolver` and call
 `resolve($prefix)`. The returned `IconSet` has `iconsFile` and `infoFile`. The `CacheRepository` icon and info
@@ -135,12 +136,19 @@ where it took `array &$iconResponse`, and `hasUnsafeBody()` takes an `IconEntry`
 `FoundIcons`, and `$summaries` and `$fallbackSummaries` hold `IconSetSummary` objects. The protected constant
 `IconSetInfoSummaryFinder::PROPS_TO_COPY` is gone, and so is the `TRemoteFetch` PHPStan type.
 
+`IconFinder` and `RemoteIconSets` take an `AbeTwoThree\LaravelIconifyApi\Logging\PackageLogger` as a new last
+constructor argument. Resolve them from the container instead of building them with `new`. A subclass that overrides
+the constructor must accept the logger and pass it to `parent::__construct()`, or drop the override.
+
 ## 7. Smaller changes
 
 - Found icons, set info and set summaries now expire after `found_cache_ttl`, 30 days. Set it to `null` to keep
   them forever, as 1.x did.
 - An app wrapper helper typed `string $name` must widen to `string|BackedEnum $name` to pass icon enums through.
 - `iconify-api.enabled = false` no longer breaks `icon()` and the facade.
+- Package logging is off by default. 1.7 logged a warning for each icon `reject_unsafe_bodies` skipped; set
+  `ICONIFY_API_LOG_CHANNEL` to a channel to keep it, now at most once per icon per day. That limit needs a cache
+  store that keeps keys: with `cache_store` of `''` or a `null` driver store, it repeats on every request.
 
 ## 8. Check
 

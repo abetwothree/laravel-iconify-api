@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use AbeTwoThree\LaravelIconifyApi\Cache\CacheRepository;
 use AbeTwoThree\LaravelIconifyApi\Data\IconEntry;
 use AbeTwoThree\LaravelIconifyApi\Icons\IconFinder;
 use AbeTwoThree\LaravelIconifyApi\Icons\Support\IconDataResolver;
@@ -10,6 +11,7 @@ use AbeTwoThree\LaravelIconifyApi\Icons\Support\SvgIdReplacer;
 use AbeTwoThree\LaravelIconifyApi\IconSets\Contracts\IconSetResolver as IconSetResolverContract;
 use AbeTwoThree\LaravelIconifyApi\IconSets\IconSet;
 use AbeTwoThree\LaravelIconifyApi\IconSets\IconSetLayout;
+use AbeTwoThree\LaravelIconifyApi\Logging\PackageLogger;
 use Illuminate\Config\Repository;
 use Illuminate\Container\Container;
 
@@ -34,6 +36,22 @@ if (! is_array($payload) || ! isset($payload['mode']) || ! is_string($payload['m
 }
 
 $mode = $payload['mode'];
+
+/**
+ * Builds an IconFinder over the given resolver, with a logger that stays silent because no log channel is set.
+ */
+function parityIconFinder(IconSetResolverContract $resolver): IconFinder
+{
+    $unusedCache = new class extends CacheRepository
+    {
+        /**
+         * Skips reading the cache config, which this bridge never loads; a logger with no channel never calls it.
+         */
+        public function __construct() {}
+    };
+
+    return new IconFinder($resolver, new PackageLogger($unusedCache));
+}
 
 /**
  * Resolves a found icon and prints its built SVG as JSON, or null when there is nothing to render.
@@ -127,7 +145,7 @@ if ($mode === 'icon-data') {
         }
     };
 
-    $found = (new IconFinder($resolver))->find($prefix, [$name]);
+    $found = parityIconFinder($resolver)->find($prefix, [$name]);
 
     @unlink($tempFile);
 
@@ -165,7 +183,7 @@ if ($mode === 'remote-icon-data') {
         }
     };
 
-    $found = (new IconFinder($resolver))->findInData($prefix, $response, [$name]);
+    $found = parityIconFinder($resolver)->findInData($prefix, $response, [$name]);
     renderFound($found->get($name), $name, $customisations);
 }
 
