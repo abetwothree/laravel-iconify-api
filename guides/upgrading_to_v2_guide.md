@@ -41,7 +41,7 @@ The package used to cache found icons, icon set info and icon set summaries fore
 
 ## Prefixes holding path or key separators are rejected
 
-The package now treats a prefix that is empty, is a lone `.`, or holds `/`, `\`, `:`, `..` or a control character as a set that does not exist. The API answers `404`, and `icon()` throws `IconSetNotFoundException`. Such a prefix could point outside an icon set folder. No published Iconify set uses one. See [Prefix rules](#prefix-rules).
+The package now treats a prefix that is empty, is a lone `.`, or holds `/`, `\`, `:`, `..` or a control character as a set that does not exist. The API answers `404`, and `icon()` throws `IconSetNotFoundException`. Such a prefix could point outside an icon set folder. No published Iconify set uses one. See [Prefix rules](https://github.com/abetwothree/laravel-iconify-api#prefix-rules).
 
 ## An unknown icon set answers 404
 
