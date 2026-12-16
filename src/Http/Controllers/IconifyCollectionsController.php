@@ -6,20 +6,24 @@ namespace AbeTwoThree\LaravelIconifyApi\Http\Controllers;
 
 use AbeTwoThree\LaravelIconifyApi\IconCollections\CollectionInfo;
 use AbeTwoThree\LaravelIconifyApi\IconCollections\CollectionsInfo;
+use AbeTwoThree\LaravelIconifyApi\IconSets\IconSetNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class IconifyCollectionsController
 {
-    public function index(): JsonResponse
+    /**
+     * Answers the info of every icon set the configured sources hold, keyed by prefix.
+     */
+    public function index(CollectionsInfo $collections): JsonResponse
     {
-        /** @var CollectionsInfo $collections */
-        $collections = resolve(CollectionsInfo::class);
-
         return response()->json($collections->get());
     }
 
-    public function show(Request $request): JsonResponse
+    /**
+     * Answers the info of the icon set named by the `prefix` query parameter.
+     */
+    public function show(Request $request, CollectionInfo $collection): JsonResponse
     {
         if (! $request->has('prefix')) {
             return response()->json(['error' => 'No icon set prefix specified in query string'], 404);
@@ -33,9 +37,11 @@ class IconifyCollectionsController
             return response()->json(['error' => 'The prefix parameter must be a string'], 400);
         }
 
-        /** @var CollectionInfo $collection */
-        $collection = resolve(CollectionInfo::class);
-
-        return response()->json($collection->get($prefix));
+        try {
+            return response()->json($collection->get($prefix));
+        } catch (IconSetNotFoundException $exception) {
+            // Mapped here, never in a render() on the exception: see IconifyIconsController::show().
+            return response()->json(['error' => $exception->getMessage()], 404, [], JSON_INVALID_UTF8_SUBSTITUTE);
+        }
     }
 }

@@ -4,11 +4,9 @@ declare(strict_types=1);
 
 namespace AbeTwoThree\LaravelIconifyApi\IconCollections;
 
+use AbeTwoThree\LaravelIconifyApi\Data\IconSetInfo;
 use AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconSetInfoFinder as IconSetInfoFinderContract;
 
-/**
- * @phpstan-import-type TIconSetInfo from IconSetInfoFinderContract
- */
 class CollectionInfo
 {
     public function __construct(
@@ -16,9 +14,9 @@ class CollectionInfo
     ) {}
 
     /**
-     * @return TIconSetInfo
+     * Reads the info of one icon set.
      */
-    public function get(string $prefix): array
+    public function get(string $prefix): IconSetInfo
     {
         return $this->iconSetInfoFinder->find($prefix);
     }

@@ -5,12 +5,16 @@ declare(strict_types=1);
 namespace AbeTwoThree\LaravelIconifyApi\Http\Controllers;
 
 use AbeTwoThree\LaravelIconifyApi\Icons\IconDataResponse;
+use AbeTwoThree\LaravelIconifyApi\IconSets\IconSetNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class IconifyIconsController
 {
-    public function show(string $prefix, Request $request): JsonResponse
+    /**
+     * Answers the icon data for a comma separated list of icons in one set.
+     */
+    public function show(Request $request, IconDataResponse $dataResponse, string $prefix): JsonResponse
     {
         if (! $request->has('icons')) {
             return response()->json(['error' => 'No icons specified'], 404);
@@ -40,9 +44,13 @@ class IconifyIconsController
             ], 400);
         }
 
-        /** @var IconDataResponse $dataResponse */
-        $dataResponse = resolve(IconDataResponse::class);
-
-        return response()->json($dataResponse->get($prefix, $icons));
+        try {
+            return response()->json($dataResponse->get($prefix, $icons));
+        } catch (IconSetNotFoundException $exception) {
+            // Mapped here, never in a render() on the exception: ViewException forwards render(), so a
+            // mistyped icon() in Blade would become a JSON 404. The message echoes the prefix, whose
+            // invalid UTF-8 would make json_encode() fail, so it is substituted.
+            return response()->json(['error' => $exception->getMessage()], 404, [], JSON_INVALID_UTF8_SUBSTITUTE);
+        }
     }
 }

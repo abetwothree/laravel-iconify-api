@@ -77,7 +77,7 @@ it('accepts a body that cannot run script', function (string $body) {
 ]);
 
 it('accepts real icon bodies that use gradients, masks, ids and SMIL', function (string $prefix, string $name) {
-    $body = resolve(IconFinder::class)->find($prefix, [$name])[$name]['icons'][$name]['body'] ?? null;
+    $body = resolve(IconFinder::class)->find($prefix, [$name])->get($name)?->icons[$name]['body'] ?? null;
 
     expect($body)->toBeString()
         ->and(IconBody::isSafe($body))->toBeTrue();

@@ -3,53 +3,20 @@
 declare(strict_types=1);
 
 use AbeTwoThree\LaravelIconifyApi\Facades\LaravelIconifyApi;
-use Illuminate\Support\Facades\File;
 
 /**
- * Tracks a temp directory for removal, or hands back and clears every tracked one when given none.
- *
- * @return array<int, string>
- */
-function trackedUnsafeSetDirectories(?string $add = null): array
-{
-    static $directories = [];
-
-    if ($add !== null) {
-        $directories[] = $add;
-
-        return [];
-    }
-
-    $taken = $directories;
-    $directories = [];
-
-    return $taken;
-}
-
-afterEach(function () {
-    foreach (trackedUnsafeSetDirectories() as $directory) {
-        File::deleteDirectory($directory);
-    }
-});
-
-/**
- * Points icons_location at a temp set with one unsafe icon and returns the set's prefix.
+ * Installs a temp npm set with one unsafe icon as the only source and returns the set's prefix.
  */
 function installUnsafeSet(): string
 {
     $prefix = 'unsafe-'.bin2hex(random_bytes(4));
-    $base = sys_get_temp_dir().'/iconify-api-unsafe-'.uniqid('', true);
-    trackedUnsafeSetDirectories($base);
-    mkdir("{$base}/@iconify-json/{$prefix}", 0777, true);
+    $base = temporaryDirectory();
 
-    file_put_contents("{$base}/@iconify-json/{$prefix}/icons.json", json_encode([
-        'prefix' => $prefix,
-        'lastModified' => 1,
-        'icons' => ['bad' => ['body' => '<path onload="alert(1)" d="M0 0h24v24H0z"/>']],
-        'aliases' => [],
-    ], JSON_THROW_ON_ERROR));
+    writeSplitSet($base.'/@iconify-json', $prefix, [
+        'bad' => ['body' => '<path onload="alert(1)" d="M0 0h24v24H0z"/>'],
+    ]);
 
-    config()->set('iconify-api.icons_location', $base);
+    useIconSources([['source' => 'npm-icon-sets', 'path' => $base]]);
 
     return $prefix;
 }

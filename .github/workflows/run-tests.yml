@@ -21,17 +21,19 @@ jobs:
       fail-fast: true
       matrix:
         os: [ubuntu-latest, windows-latest]
-        php: [8.5, 8.4]
-        # Laravel 11 is not tested: Packagist security advisories block every Laravel 11 release at install.
+        php: [8.6, 8.5, 8.4]
         laravel: [13.*, 12.*]
         stability: [prefer-lowest, prefer-stable]
         include:
           - laravel: 13.*
             testbench: 11.*
-            carbon: ^3.0
+            carbon: ^3.13.3
           - laravel: 12.*
             testbench: 10.*
-            carbon: ^3.0
+            carbon: ^3.13.3
+        exclude:
+          - php: 8.6
+            laravel: 12.*
 
     name: P${{ matrix.php }} - L${{ matrix.laravel }} - ${{ matrix.stability }} - ${{ matrix.os }}
 

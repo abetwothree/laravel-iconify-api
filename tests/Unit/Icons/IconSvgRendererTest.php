@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use AbeTwoThree\LaravelIconifyApi\Data\FoundIcons;
+use AbeTwoThree\LaravelIconifyApi\Data\IconName;
 use AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconFinder;
 use AbeTwoThree\LaravelIconifyApi\Icons\IconSvgRenderer;
 
@@ -12,35 +14,15 @@ it('parses iconify icon name formats', function () {
     $parse = new ReflectionMethod($renderer, 'parseIconName');
     $parse->setAccessible(true);
 
-    expect($parse->invoke($renderer, '@custom:mdi:home'))->toBe([
-        'provider' => 'custom',
-        'prefix' => 'mdi',
-        'name' => 'home',
-    ]);
+    expect($parse->invoke($renderer, '@custom:mdi:home'))->toEqual(new IconName('custom', 'mdi', 'home'));
 
-    expect($parse->invoke($renderer, 'custom:mdi:home'))->toBe([
-        'provider' => 'custom',
-        'prefix' => 'mdi',
-        'name' => 'home',
-    ]);
+    expect($parse->invoke($renderer, 'custom:mdi:home'))->toEqual(new IconName('custom', 'mdi', 'home'));
 
-    expect($parse->invoke($renderer, 'mdi:home'))->toBe([
-        'provider' => '',
-        'prefix' => 'mdi',
-        'name' => 'home',
-    ]);
+    expect($parse->invoke($renderer, 'mdi:home'))->toEqual(new IconName('', 'mdi', 'home'));
 
-    expect($parse->invoke($renderer, 'mdi-home'))->toBe([
-        'provider' => '',
-        'prefix' => 'mdi',
-        'name' => 'home',
-    ]);
+    expect($parse->invoke($renderer, 'mdi-home'))->toEqual(new IconName('', 'mdi', 'home'));
 
-    expect($parse->invoke($renderer, 'invalid-name'))->toBe([
-        'provider' => '',
-        'prefix' => 'invalid',
-        'name' => 'name',
-    ]);
+    expect($parse->invoke($renderer, 'invalid-name'))->toEqual(new IconName('', 'invalid', 'name'));
 
     expect($parse->invoke($renderer, 'bad'))->toBeNull();
     expect($parse->invoke($renderer, '@bad'))->toBeNull();
@@ -55,14 +37,14 @@ it('covers render early returns for invalid names and not-found icons', function
 
     expect($renderer->render('invalidname'))->toBe('');
 
-    $finder->shouldReceive('find')->with('mdi', ['home'])->once()->andReturn([]);
+    $finder->shouldReceive('find')->with('mdi', ['home'])->once()->andReturn(new FoundIcons);
     expect($renderer->render('mdi:home'))->toBe('');
 
     $finder2 = Mockery::mock(IconFinder::class);
 
-    $finder2->shouldReceive('find')->with('mdi', ['home'])->once()->andReturn([
+    $finder2->shouldReceive('find')->with('mdi', ['home'])->once()->andReturn(foundIcons([
         'home' => ['icons' => [], 'aliases' => [], 'defaults' => [], 'not_found' => ['home']],
-    ]);
+    ]));
 
     $renderer2 = new IconSvgRenderer($finder2);
     expect($renderer2->render('mdi:home'))->toBe('');
@@ -71,7 +53,7 @@ it('covers render early returns for invalid names and not-found icons', function
 it('covers alias resolution edge cases and transformed output', function () {
     $finder = Mockery::mock(IconFinder::class);
 
-    $finder->shouldReceive('find')->with('mdi', ['home'])->once()->andReturn([
+    $finder->shouldReceive('find')->with('mdi', ['home'])->once()->andReturn(foundIcons([
         'home' => [
             'icons' => [
                 'base' => [
@@ -90,7 +72,7 @@ it('covers alias resolution edge cases and transformed output', function () {
             ],
             'defaults' => [],
         ],
-    ]);
+    ]));
 
     config()->set('iconify-api.inline.defaults', [
         'class' => 'size-5',
@@ -115,7 +97,7 @@ it('covers alias resolution edge cases and transformed output', function () {
 it('adds iconify classes for provider and prefix formats', function () {
     $finder = Mockery::mock(IconFinder::class);
 
-    $finder->shouldReceive('find')->with('mdi', ['home'])->twice()->andReturn([
+    $finder->shouldReceive('find')->with('mdi', ['home'])->twice()->andReturn(foundIcons([
         'home' => [
             'icons' => [
                 'home' => [
@@ -127,7 +109,7 @@ it('adds iconify classes for provider and prefix formats', function () {
             'aliases' => [],
             'defaults' => [],
         ],
-    ]);
+    ]));
 
     $renderer = new IconSvgRenderer($finder);
 
@@ -141,7 +123,7 @@ it('adds iconify classes for provider and prefix formats', function () {
 it('covers unresolved alias parent and non-transform output branch', function () {
     $finder = Mockery::mock(IconFinder::class);
 
-    $finder->shouldReceive('find')->with('mdi', ['home'])->once()->andReturn([
+    $finder->shouldReceive('find')->with('mdi', ['home'])->once()->andReturn(foundIcons([
         'home' => [
             'icons' => [],
             'aliases' => [
@@ -149,14 +131,14 @@ it('covers unresolved alias parent and non-transform output branch', function ()
             ],
             'defaults' => [],
         ],
-    ]);
+    ]));
 
     $renderer = new IconSvgRenderer($finder);
     expect($renderer->render('mdi:home'))->toBe('');
 
     $finder2 = Mockery::mock(IconFinder::class);
 
-    $finder2->shouldReceive('find')->with('mdi', ['flat'])->once()->andReturn([
+    $finder2->shouldReceive('find')->with('mdi', ['flat'])->once()->andReturn(foundIcons([
         'flat' => [
             'icons' => [
                 'flat' => [
@@ -166,7 +148,7 @@ it('covers unresolved alias parent and non-transform output branch', function ()
             'aliases' => [],
             'defaults' => ['width' => 16, 'height' => 16],
         ],
-    ]);
+    ]));
 
     config()->set('iconify-api.inline.defaults', [
         'class' => '',
@@ -184,7 +166,7 @@ it('covers unresolved alias parent and non-transform output branch', function ()
 it('covers cycle detection, alias dimensions, numeric and fallback parsing branches', function () {
     $finder = Mockery::mock(IconFinder::class);
 
-    $finder->shouldReceive('find')->with('mdi', ['loop'])->once()->andReturn([
+    $finder->shouldReceive('find')->with('mdi', ['loop'])->once()->andReturn(foundIcons([
         'loop' => [
             'icons' => [],
             'aliases' => [
@@ -194,14 +176,14 @@ it('covers cycle detection, alias dimensions, numeric and fallback parsing branc
             ],
             'defaults' => [],
         ],
-    ]);
+    ]));
 
     $renderer = new IconSvgRenderer($finder);
     expect($renderer->render('mdi:loop'))->toBe('');
 
     $finder2 = Mockery::mock(IconFinder::class);
 
-    $finder2->shouldReceive('find')->with('mdi', ['mixed'])->once()->andReturn([
+    $finder2->shouldReceive('find')->with('mdi', ['mixed'])->once()->andReturn(foundIcons([
         'mixed' => [
             'icons' => [
                 'base' => [
@@ -220,7 +202,7 @@ it('covers cycle detection, alias dimensions, numeric and fallback parsing branc
             ],
             'defaults' => ['width' => 16, 'height' => 16],
         ],
-    ]);
+    ]));
 
     config()->set('iconify-api.inline.defaults', [
         'data-null' => null,
@@ -243,7 +225,7 @@ it('covers cycle detection, alias dimensions, numeric and fallback parsing branc
 it('matches iconify dimension keywords for auto and unset values', function () {
     $finder = Mockery::mock(IconFinder::class);
 
-    $finder->shouldReceive('find')->with('mdi', ['sized'])->once()->andReturn([
+    $finder->shouldReceive('find')->with('mdi', ['sized'])->once()->andReturn(foundIcons([
         'sized' => [
             'icons' => [
                 'sized' => [
@@ -255,7 +237,7 @@ it('matches iconify dimension keywords for auto and unset values', function () {
             'aliases' => [],
             'defaults' => [],
         ],
-    ]);
+    ]));
 
     $renderer = new IconSvgRenderer($finder);
     $svg = $renderer->render('mdi:sized', [
@@ -271,7 +253,7 @@ it('matches iconify dimension keywords for auto and unset values', function () {
 it('adds iconify svg defaults and protects generated viewBox', function () {
     $finder = Mockery::mock(IconFinder::class);
 
-    $finder->shouldReceive('find')->with('mdi', ['attrs'])->once()->andReturn([
+    $finder->shouldReceive('find')->with('mdi', ['attrs'])->once()->andReturn(foundIcons([
         'attrs' => [
             'icons' => [
                 'attrs' => [
@@ -283,7 +265,7 @@ it('adds iconify svg defaults and protects generated viewBox', function () {
             'aliases' => [],
             'defaults' => [],
         ],
-    ]);
+    ]));
 
     $renderer = new IconSvgRenderer($finder);
     $svg = $renderer->render('mdi:attrs', [
@@ -300,7 +282,7 @@ it('adds iconify svg defaults and protects generated viewBox', function () {
 it('removes aria-hidden default when explicitly disabled', function () {
     $finder = Mockery::mock(IconFinder::class);
 
-    $finder->shouldReceive('find')->with('mdi', ['aria'])->once()->andReturn([
+    $finder->shouldReceive('find')->with('mdi', ['aria'])->once()->andReturn(foundIcons([
         'aria' => [
             'icons' => [
                 'aria' => [
@@ -312,7 +294,7 @@ it('removes aria-hidden default when explicitly disabled', function () {
             'aliases' => [],
             'defaults' => [],
         ],
-    ]);
+    ]));
 
     $renderer = new IconSvgRenderer($finder);
     $svg = $renderer->render('mdi:aria', [
@@ -325,7 +307,7 @@ it('removes aria-hidden default when explicitly disabled', function () {
 it('adds xmlns:xlink when svg body references xlink namespace', function () {
     $finder = Mockery::mock(IconFinder::class);
 
-    $finder->shouldReceive('find')->with('mdi', ['xlink'])->once()->andReturn([
+    $finder->shouldReceive('find')->with('mdi', ['xlink'])->once()->andReturn(foundIcons([
         'xlink' => [
             'icons' => [
                 'xlink' => [
@@ -337,7 +319,7 @@ it('adds xmlns:xlink when svg body references xlink namespace', function () {
             'aliases' => [],
             'defaults' => [],
         ],
-    ]);
+    ]));
 
     $renderer = new IconSvgRenderer($finder);
     $svg = $renderer->render('mdi:xlink');
@@ -348,7 +330,7 @@ it('adds xmlns:xlink when svg body references xlink namespace', function () {
 it('replaces svg ids to avoid collisions across renders', function () {
     $finder = Mockery::mock(IconFinder::class);
 
-    $finder->shouldReceive('find')->with('mdi', ['ids'])->twice()->andReturn([
+    $finder->shouldReceive('find')->with('mdi', ['ids'])->twice()->andReturn(foundIcons([
         'ids' => [
             'icons' => [
                 'ids' => [
@@ -360,7 +342,7 @@ it('replaces svg ids to avoid collisions across renders', function () {
             'aliases' => [],
             'defaults' => [],
         ],
-    ]);
+    ]));
 
     $renderer = new IconSvgRenderer($finder);
 
@@ -388,6 +370,7 @@ it('covers remaining parser and helper branches', function () {
     $autoClasses = new ReflectionMethod($renderer, 'buildAutomaticClasses');
     $autoClasses->setAccessible(true);
     expect($autoClasses->invoke($renderer, null))->toBe([]);
+    expect($autoClasses->invoke($renderer, new IconName('custom', 'mdi', 'home')))->toBe(['iconify', 'iconify--custom', 'iconify--mdi']);
 
     $extract = new ReflectionMethod($renderer, 'extractCustomisations');
     $extract->setAccessible(true);
@@ -435,7 +418,7 @@ it('covers remaining parser and helper branches', function () {
 it('maps ariaHidden to aria-hidden and removes default when false', function () {
     $finder = Mockery::mock(IconFinder::class);
 
-    $finder->shouldReceive('find')->with('mdi', ['aria-camel'])->once()->andReturn([
+    $finder->shouldReceive('find')->with('mdi', ['aria-camel'])->once()->andReturn(foundIcons([
         'aria-camel' => [
             'icons' => [
                 'aria-camel' => [
@@ -447,7 +430,7 @@ it('maps ariaHidden to aria-hidden and removes default when false', function () 
             'aliases' => [],
             'defaults' => [],
         ],
-    ]);
+    ]));
 
     $renderer = new IconSvgRenderer($finder);
     $svg = $renderer->render('mdi:aria-camel', [
@@ -461,13 +444,13 @@ it('maps ariaHidden to aria-hidden and removes default when false', function () 
 it('removes the aria-hidden default when the option is explicitly null', function () {
     $finder = Mockery::mock(IconFinder::class);
 
-    $finder->shouldReceive('find')->with('mdi', ['aria-null'])->once()->andReturn([
+    $finder->shouldReceive('find')->with('mdi', ['aria-null'])->once()->andReturn(foundIcons([
         'aria-null' => [
             'icons' => ['aria-null' => ['body' => '<path d="M0 0"/>', 'width' => 24, 'height' => 24]],
             'aliases' => [],
             'defaults' => [],
         ],
-    ]);
+    ]));
 
     $renderer = new IconSvgRenderer($finder);
     $svg = $renderer->render('mdi:aria-null', ['aria-hidden' => null]);
@@ -478,13 +461,13 @@ it('removes the aria-hidden default when the option is explicitly null', functio
 it('removes the aria-hidden default when ariaHidden option is explicitly null', function () {
     $finder = Mockery::mock(IconFinder::class);
 
-    $finder->shouldReceive('find')->with('mdi', ['aria-camel-null'])->once()->andReturn([
+    $finder->shouldReceive('find')->with('mdi', ['aria-camel-null'])->once()->andReturn(foundIcons([
         'aria-camel-null' => [
             'icons' => ['aria-camel-null' => ['body' => '<path d="M0 0"/>', 'width' => 24, 'height' => 24]],
             'aliases' => [],
             'defaults' => [],
         ],
-    ]);
+    ]));
 
     $renderer = new IconSvgRenderer($finder);
     $svg = $renderer->render('mdi:aria-camel-null', ['ariaHidden' => null]);
@@ -496,13 +479,13 @@ function makeParityRenderer(string $name): IconSvgRenderer
 {
     $finder = Mockery::mock(IconFinder::class);
 
-    $finder->shouldReceive('find')->with('mdi', [$name])->once()->andReturn([
+    $finder->shouldReceive('find')->with('mdi', [$name])->once()->andReturn(foundIcons([
         $name => [
             'icons' => [$name => ['body' => '<path d="M0 0"/>', 'width' => 24, 'height' => 24]],
             'aliases' => [],
             'defaults' => [],
         ],
-    ]);
+    ]));
 
     return new IconSvgRenderer($finder);
 }
@@ -803,13 +786,13 @@ it('ignores a falsy flip alias', function () {
 it('does not fatal when the icon set root declares a zero dimension', function () {
     $finder = Mockery::mock(IconFinder::class);
 
-    $finder->shouldReceive('find')->with('mdi', ['zero-box'])->once()->andReturn([
+    $finder->shouldReceive('find')->with('mdi', ['zero-box'])->once()->andReturn(foundIcons([
         'zero-box' => [
             'icons' => ['zero-box' => ['body' => '<path d="M0 0"/>']],
             'aliases' => [],
             'defaults' => ['width' => 24, 'height' => 0],
         ],
-    ]);
+    ]));
 
     $svg = (new IconSvgRenderer($finder))->render('mdi:zero-box');
 
@@ -828,13 +811,13 @@ it('renders a lowercase onload option like any other attribute', function () {
 it('inherits icon-set root defaults when the finder supplies them', function () {
     $finder = Mockery::mock(IconFinder::class);
 
-    $finder->shouldReceive('find')->with('mdi', ['root-default-dims'])->once()->andReturn([
+    $finder->shouldReceive('find')->with('mdi', ['root-default-dims'])->once()->andReturn(foundIcons([
         'root-default-dims' => [
             'icons' => ['root-default-dims' => ['body' => '<path d="M0 0"/>']],
             'aliases' => [],
             'defaults' => ['width' => 32, 'height' => 32],
         ],
-    ]);
+    ]));
 
     $svg = (new IconSvgRenderer($finder))->render('mdi:root-default-dims');
 
@@ -849,14 +832,14 @@ it('degrades to the 16x16 fallback instead of erroring when a custom finder omit
     $finder = new class implements IconFinder
     {
         /** {@inheritDoc} */
-        public function find(string $prefix, array $icons): array
+        public function find(string $prefix, array $icons): FoundIcons
         {
-            return [
+            return foundIcons([
                 'no-defaults-key' => [
                     'icons' => ['no-defaults-key' => ['body' => '<path d="M0 0"/>']],
                     'aliases' => [],
                 ],
-            ];
+            ]);
         }
     };
 

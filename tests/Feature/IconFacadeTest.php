@@ -26,5 +26,5 @@ it('returns an empty string for an unknown icon through the facade', function ()
 it('declares icon() in the facade docblock for analysers without Larastan', function () {
     $docComment = (string) (new ReflectionClass(LaravelIconifyApi::class))->getDocComment();
 
-    expect($docComment)->toContain('@method static string icon(string $name, array<string, mixed> $options = [])');
+    expect($docComment)->toContain('@method static string icon(string|BackedEnum $name, array<string, mixed> $options = [])');
 });

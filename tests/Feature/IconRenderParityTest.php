@@ -28,7 +28,7 @@ it('does not repeat svg ids across separate helper calls', function () {
     app()->bind(IconFinder::class, function () {
         $finder = Mockery::mock(IconFinder::class);
 
-        $finder->shouldReceive('find')->andReturn([
+        $finder->shouldReceive('find')->andReturn(foundIcons([
             'gradient' => [
                 'icons' => [
                     'gradient' => [
@@ -40,7 +40,7 @@ it('does not repeat svg ids across separate helper calls', function () {
                 'aliases' => [],
                 'defaults' => [],
             ],
-        ]);
+        ]));
 
         return $finder;
     });

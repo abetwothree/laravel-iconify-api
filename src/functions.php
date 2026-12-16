@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace AbeTwoThree\LaravelIconifyApi;
 
 use AbeTwoThree\LaravelIconifyApi\Facades\LaravelIconifyApi;
+use BackedEnum;
 
 if (! function_exists('AbeTwoThree\LaravelIconifyApi\icon')) {
     /**
@@ -12,7 +13,7 @@ if (! function_exists('AbeTwoThree\LaravelIconifyApi\icon')) {
      *
      * @param  array<string, mixed>  $options
      */
-    function icon(string $name, array $options = []): string
+    function icon(string|BackedEnum $name, array $options = []): string
     {
         return LaravelIconifyApi::icon($name, $options);
     }

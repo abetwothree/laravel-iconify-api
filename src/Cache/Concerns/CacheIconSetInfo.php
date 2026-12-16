@@ -4,43 +4,34 @@ declare(strict_types=1);
 
 namespace AbeTwoThree\LaravelIconifyApi\Cache\Concerns;
 
-use AbeTwoThree\LaravelIconifyApi\Icons\Contracts\IconSetInfoFinder as IconSetInfoFinderContract;
+use AbeTwoThree\LaravelIconifyApi\Data\IconSetInfo;
+use AbeTwoThree\LaravelIconifyApi\IconSets\IconSet;
 use Illuminate\Support\Facades\Cache;
 
-/**
- * @phpstan-import-type TIconSetInfo from IconSetInfoFinderContract
- */
 trait CacheIconSetInfo
 {
     /**
-     * @return TIconSetInfo|null
+     * Reads a set's cached info, or null when none is cached or the stored value is malformed.
      */
-    public function getIconSetInfo(string $prefix): ?array
+    public function getIconSetInfo(IconSet $set): ?IconSetInfo
     {
-        /** @var TIconSetInfo|null $data */
-        $data = Cache::store($this->store)->get($this->iconSetInfoKey($prefix));
-
-        if (! is_array($data)) {
-            return null;
-        }
-
-        return $data;
+        return IconSetInfo::fromArray(Cache::store($this->store)->get($this->iconSetInfoKey($set)));
     }
 
     /**
-     * @param  TIconSetInfo  $iconSetInfo
+     * Caches a set's info in its array form, because a store may refuse to hold objects.
      */
-    public function setIconSetInfo(string $prefix, $iconSetInfo): void
+    public function setIconSetInfo(IconSet $set, IconSetInfo $info): void
     {
-        Cache::store($this->store)->put($this->iconSetInfoKey($prefix), $iconSetInfo);
+        $this->putFound($this->iconSetInfoKey($set), $info->toArray());
     }
 
     /**
      * Icon set metadata lives under a `meta:` segment that no icon name can address.
-     * See CachesIcons::iconKey().
+     * See CachesIcons::iconKey(). A key too long for the store is hashed whole, like an icon key.
      */
-    protected function iconSetInfoKey(string $prefix): string
+    protected function iconSetInfoKey(IconSet $set): string
     {
-        return "{$this->cachePrefix}:{$prefix}:meta:info";
+        return $this->boundedKey("{$this->cachePrefix}:{$set->prefix}:{$set->cacheToken()}:meta:info");
     }
 }
